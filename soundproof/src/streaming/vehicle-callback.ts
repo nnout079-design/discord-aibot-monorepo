@@ -1,6 +1,7 @@
 import { Client, TextChannel } from "discord.js";
 import { normalizeTelemetry, updateGameState } from "../gaming/game-state";
 import { evaluateGameRules } from "../gaming/rules";
+import { sendPushbulletNote } from "../notifications/pushbullet";
 import { VehicleDetectionResult } from "./audio-events-client";
 
 let discordClient: Client | undefined;
@@ -34,9 +35,9 @@ async function sendWebhook(input: VehicleCallbackInput): Promise<void> {
         topLabel: input.result.topLabel,
         detections: input.result.detections,
         model: input.result.model,
-        detectedAt: new Date().toISOString()
+        detectedAt: new Date().toISOString(),
       }),
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(10000),
     });
   } catch (error) {
     console.error("Vehicle noise webhook failed:", error);
@@ -52,12 +53,31 @@ export async function handleVehicleDetection(input: VehicleCallbackInput): Promi
     channelId: input.channelId,
     game: input.game ?? "unknown",
     event: `vehicle-noise ${topLabel}`,
-    analysis: input.result.detections.map(d => `${d.label}:${d.score.toFixed(2)}`).join(", ")
+    analysis: input.result.detections.map((d) => `${d.label}:${d.score.toFixed(2)}`).join(", "),
   });
   if (!telemetry) return null;
 
   const reaction = evaluateGameRules(updateGameState(telemetry));
   await sendWebhook(input);
+  if (/siren|emergency|police|ambulance|fire engine/i.test(topLabel)) {
+    await sendPushbulletNote(
+      {
+        title: `${input.game ?? "Game"}: emergency vehicle detected`,
+        body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}.`,
+      },
+      `vehicle-emergency:${input.guildId}:${topLabel}`,
+      300_000
+    );
+  } else if (/drone|uav|quadcopter|rotorcraft|helicopter|aircraft|jet|propeller|fixed-wing/i.test(topLabel)) {
+    await sendPushbulletNote(
+      {
+        title: `${input.game ?? "Game"}: aerial threat detected`,
+        body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}. Watch the sky for drones or flyovers.`,
+      },
+      `vehicle-aerial:${input.guildId}:${topLabel}`,
+      300_000
+    );
+  }
 
   if (reaction && discordClient) {
     try {

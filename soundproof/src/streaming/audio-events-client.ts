@@ -36,9 +36,9 @@ export async function detectVehicleNoise(audio: Buffer): Promise<VehicleDetectio
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       audio_base64: audio.toString("base64"),
-      ...(threshold ? { threshold: Number(threshold) } : {})
+      ...(threshold ? { threshold: Number(threshold) } : {}),
     }),
-    signal: AbortSignal.timeout(30000)
+    signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     throw new Error(`audio-events service returned ${response.status}`);
@@ -51,6 +51,6 @@ export async function detectVehicleNoise(audio: Buffer): Promise<VehicleDetectio
     detections: raw.detections,
     isVehicle: raw.is_vehicle,
     topLabel: raw.top_label,
-    threshold: raw.threshold
+    threshold: raw.threshold,
   };
 }

@@ -1,25 +1,21 @@
 name: Deploy to Fly.io
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
     branches:
       - main
       - master
-    paths:
-      - 'services/mental-health/**'
-      - 'services/audio-events/**'
-      - 'discord-aibot/**'
-      - 'soundproof/**'
-      - 'lkeff-listen/**'
-      - 'airhornbot/**'
-      - 'lastfm-client/**'
-      - '.github/workflows/deploy-fly.yml'
   workflow_dispatch:
 
 jobs:
   deploy-mental-health:
     name: Deploy mental-health service
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
     concurrency:
       group: deploy-mental-health
     steps:
@@ -37,6 +33,7 @@ jobs:
   deploy-audio-events:
     name: Deploy audio-events service
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
     concurrency:
       group: deploy-audio-events
     steps:
@@ -54,6 +51,7 @@ jobs:
   deploy-bots:
     name: Deploy ${{ matrix.app }} bot
     runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
     needs: [deploy-mental-health, deploy-audio-events]
     strategy:
       fail-fast: false

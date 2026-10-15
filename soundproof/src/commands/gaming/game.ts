@@ -3,18 +3,100 @@ import { getEpicGameLink, epicConfigurationStatus } from "../../gaming/epic";
 import { getGameState, updateGameState } from "../../gaming/game-state";
 import { listRules } from "../../gaming/rules";
 import { fetchStarCitizenTelemetry } from "../../gaming/star-citizen";
+import { analyzeDeath, getDiagnosticSummary, requestReaInvestigation } from "../../gaming/diagnostics";
+import { abortAirSupport, getAirSupportStatus, requestAirSupport } from "../../gaming/air-support";
+import { DECEPTION_TACTICS, deployDeception, suggestDeception } from "../../gaming/deception";
+import { getPushbulletStatus, sendPushbulletNote } from "../../notifications/pushbullet";
 import { isCoworker } from "../../security/coworkers";
 
 export const data = new SlashCommandBuilder()
   .setName("game")
   .setDescription("Inspect and control the game reaction engine")
-  .addSubcommand(command => command
-    .setName("launch")
-    .setDescription("Prepare an Epic Games launch link")
-    .addStringOption(option => option.setName("game").setDescription("Epic app slug or game identifier").setRequired(true)))
-  .addSubcommand(command => command.setName("status").setDescription("Show the current game telemetry state"))
-  .addSubcommand(command => command.setName("rules").setDescription("List active game reaction rules"))
-  .addSubcommand(command => command.setName("star-citizen").setDescription("Fetch Star Citizen API telemetry"));
+  .addSubcommand((command) =>
+    command
+      .setName("launch")
+      .setDescription("Prepare an Epic Games launch link")
+      .addStringOption((option) =>
+        option.setName("game").setDescription("Epic app slug or game identifier").setRequired(true)
+      )
+  )
+  .addSubcommand((command) => command.setName("status").setDescription("Show the current game telemetry state"))
+  .addSubcommand((command) => command.setName("rules").setDescription("List active game reaction rules"))
+  .addSubcommand((command) =>
+    command.setName("diagnostics").setDescription("Summarize streaming, AI, telemetry, and bot failures")
+  )
+  .addSubcommand((command) =>
+    command.setName("postmortem").setDescription("Analyze the latest death and prepare a safer next attempt")
+  )
+  .addSubcommand((command) =>
+    command.setName("notifications").setDescription("Check the Pushbullet notification connection")
+  )
+  .addSubcommand((command) => command.setName("push-test").setDescription("Send a Pushbullet test notification"))
+  .addSubcommand((command) =>
+    command.setName("rea-review").setDescription("Submit redacted diagnostics to configured REA providers")
+  )
+  .addSubcommand((command) =>
+    command
+      .setName("air-support")
+      .setDescription("Squad leader: task an air asset (strike, escort, transport, recon, repair, resupply)")
+      .addStringOption((option) =>
+        option
+          .setName("mission")
+          .setDescription("Mission type")
+          .setRequired(true)
+          .addChoices(
+            { name: "strike (CAS)", value: "strike" },
+            { name: "escort", value: "escort" },
+            { name: "troop transport", value: "transport" },
+            { name: "recon/scouting", value: "recon" },
+            { name: "field repair", value: "repair" },
+            { name: "resupply drop", value: "resupply" }
+          )
+      )
+      .addStringOption((option) =>
+        option
+          .setName("asset")
+          .setDescription("helicopter or plane")
+          .setRequired(true)
+          .addChoices({ name: "helicopter", value: "helicopter" }, { name: "plane", value: "plane" })
+      )
+      .addStringOption((option) =>
+        option.setName("target").setDescription("Target grid, landmark, or objective").setRequired(false)
+      )
+      .addStringOption((option) =>
+        option.setName("mark").setDescription("Mark type: smoke color, laser code, IR strobe").setRequired(false)
+      )
+      .addBooleanOption((option) =>
+        option.setName("danger-close").setDescription("Friendlies inside the engagement area").setRequired(false)
+      )
+      .addStringOption((option) => option.setName("game").setDescription("Game name override").setRequired(false))
+  )
+  .addSubcommand((command) =>
+    command
+      .setName("air-abort")
+      .setDescription("Abort inbound/on-station air support (JTAC abort procedure)")
+      .addStringOption((option) =>
+        option.setName("callsign").setDescription("Specific callsign; omit to abort all").setRequired(false)
+      )
+  )
+  .addSubcommand((command) => command.setName("air-status").setDescription("Show air asset readiness and cooldowns"))
+  .addSubcommand((command) =>
+    command
+      .setName("decoy")
+      .setDescription("Deploy a deception tactic to draw fire or lure enemies")
+      .addStringOption((option) =>
+        option
+          .setName("tactic")
+          .setDescription("Tactic id (see /game tactics)")
+          .setRequired(true)
+          .addChoices(...DECEPTION_TACTICS.map((tactic) => ({ name: tactic.name, value: tactic.id })))
+      )
+      .addStringOption((option) => option.setName("game").setDescription("Game name override").setRequired(false))
+  )
+  .addSubcommand((command) =>
+    command.setName("tactics").setDescription("List deception tactics and context-aware suggestions")
+  )
+  .addSubcommand((command) => command.setName("star-citizen").setDescription("Fetch Star Citizen API telemetry"));
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
   if (!isCoworker(interaction.user)) {
@@ -26,13 +108,195 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
   if (action === "launch") {
     const game = interaction.options.getString("game", true);
     const link = getEpicGameLink(game);
-    await interaction.reply({ content: `${epicConfigurationStatus()}\nLaunch locally with: \`${link.launchUri}\``, ephemeral: true });
+    await interaction.reply({
+      content: `${epicConfigurationStatus()}\nLaunch locally with: \`${link.launchUri}\``,
+      ephemeral: true,
+    });
     return;
   }
 
   if (action === "rules") {
-    const summary = listRules().map(rule => `• ${rule.id}: ${rule.response}`).join("\n");
+    const summary = listRules()
+      .map((rule) => `• ${rule.id}: ${rule.response}`)
+      .join("\n");
     await interaction.reply({ content: summary, ephemeral: true });
+    return;
+  }
+
+  if (action === "notifications" || action === "push-test") {
+    await interaction.deferReply({ ephemeral: true });
+    if (action === "push-test") {
+      const result = await sendPushbulletNote({
+        title: "Soundproof gaming companion",
+        body: "Pushbullet notifications are connected.",
+      });
+      await interaction.editReply({ content: `Pushbullet test: ${result.status}.` });
+      return;
+    }
+    const status = await getPushbulletStatus();
+    await interaction.editReply({
+      content: status.connected
+        ? `Pushbullet connected${status.account ? ` for ${status.account}` : ""}.`
+        : `Pushbullet unavailable: ${status.error ?? "not configured"}.`,
+    });
+    return;
+  }
+
+  if (action === "postmortem") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Gaming postmortems require a Discord server.", ephemeral: true });
+      return;
+    }
+    const postmortem = analyzeDeath(interaction.guildId);
+    await interaction.reply({
+      content: postmortem.detected
+        ? [
+            `Likely cause: ${postmortem.cause} (${(postmortem.confidence * 100).toFixed(0)}% evidence confidence)`,
+            `Cycle risk: ${postmortem.cycleRisk}${postmortem.repeatedPattern ? ` — ${postmortem.repeatedPattern}` : ""}`,
+            `Preparation: ${postmortem.preparation.join(" ")}`,
+            `Unknowns: ${postmortem.unknowns.join(" ")}`,
+          ]
+            .join("\n")
+            .slice(0, 2000)
+        : postmortem.cause,
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === "diagnostics" || action === "rea-review") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Gaming diagnostics require a Discord server.", ephemeral: true });
+      return;
+    }
+    const summary = getDiagnosticSummary(interaction.guildId);
+    if (action === "rea-review") {
+      await interaction.deferReply({ ephemeral: true });
+      const providers = await requestReaInvestigation(interaction.guildId);
+      await interaction.editReply({
+        content: providers
+          .map((item) => `${item.provider}: ${item.status}${item.reference ? ` (${item.reference})` : ""}`)
+          .join("\n"),
+      });
+      return;
+    }
+    const accuracy = summary.accuracy === undefined ? "no feedback" : `${(summary.accuracy * 100).toFixed(1)}%`;
+    await interaction.reply({
+      content: [
+        `Evidence: ${summary.total} | failures: ${summary.failures} | degraded: ${summary.degraded}`,
+        `Average latency: ${summary.averageLatencyMs} ms | feedback accuracy: ${accuracy}`,
+        `Likely causes: ${summary.likelyCauses.join("; ") || "none yet"}`,
+        `Recommendations: ${summary.recommendations.join(" ")}`,
+      ]
+        .join("\n")
+        .slice(0, 2000),
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === "air-support") {
+    if (!interaction.guildId || !interaction.channelId) {
+      await interaction.reply({ content: "Air support requires a server channel.", ephemeral: true });
+      return;
+    }
+    const assetType = interaction.options.getString("asset", true) as "helicopter" | "plane";
+    const mission = interaction.options.getString("mission", true) as import("../../gaming/air-support").AirMission;
+    const state = getGameState(interaction.guildId);
+    await interaction.deferReply();
+    const result = await requestAirSupport({
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      game: interaction.options.getString("game") ?? state?.game,
+      mission,
+      assetType,
+      target: interaction.options.getString("target") ?? undefined,
+      mark: interaction.options.getString("mark") ?? undefined,
+      dangerClose: interaction.options.getBoolean("danger-close") ?? false,
+      requestedBy: interaction.user.username,
+    });
+    await interaction.editReply({
+      content: [result.message, result.reaction ? `\n${result.reaction.content}` : ""].join("").slice(0, 2000),
+    });
+    return;
+  }
+
+  if (action === "air-abort") {
+    if (!interaction.guildId || !interaction.channelId) {
+      await interaction.reply({ content: "Air abort requires a server channel.", ephemeral: true });
+      return;
+    }
+    const state = getGameState(interaction.guildId);
+    const result = await abortAirSupport({
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      game: state?.game,
+      callsign: interaction.options.getString("callsign") ?? undefined,
+      requestedBy: interaction.user.username,
+    });
+    await interaction.reply({ content: result.message.slice(0, 2000) });
+    return;
+  }
+
+  if (action === "air-status") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Air asset status requires a Discord server.", ephemeral: true });
+      return;
+    }
+    const now = Date.now();
+    const lines = getAirSupportStatus(interaction.guildId).map((asset) => {
+      const eta =
+        asset.status === "inbound" && asset.inboundUntil
+          ? ` — on-station in ~${Math.max(0, Math.ceil((asset.inboundUntil - now) / 1000))}s`
+          : "";
+      const station =
+        asset.status === "on-station" && asset.onStationUntil
+          ? ` — RTB in ~${Math.max(0, Math.ceil((asset.onStationUntil - now) / 1000))}s`
+          : "";
+      const readyIn =
+        asset.status === "cooldown" && asset.availableAt
+          ? ` — ready in ~${Math.ceil((asset.availableAt - now) / 1000)}s`
+          : "";
+      const target = asset.lastTarget
+        ? ` (last tasking: ${asset.lastTarget} by ${asset.requestedBy ?? "unknown"})`
+        : "";
+      const mission = asset.mission ? ` [${asset.mission}]` : "";
+      return `• **${asset.callsign}** (${asset.type}, ${asset.payload}, abort ${asset.abortCode})${mission}: ${asset.status}${eta}${station}${readyIn}${target}`;
+    });
+    await interaction.reply({ content: `Air assets:\n${lines.join("\n")}`, ephemeral: true });
+    return;
+  }
+
+  if (action === "decoy") {
+    if (!interaction.guildId || !interaction.channelId) {
+      await interaction.reply({ content: "Deception tactics require a server channel.", ephemeral: true });
+      return;
+    }
+    const result = deployDeception({
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      game: interaction.options.getString("game") ?? undefined,
+      tacticId: interaction.options.getString("tactic", true),
+      requestedBy: interaction.user.username,
+    });
+    await interaction.reply({
+      content: [result.message, result.reaction ? `\n${result.reaction.content}` : ""].join("").slice(0, 2000),
+    });
+    return;
+  }
+
+  if (action === "tactics") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Tactic suggestions require a Discord server.", ephemeral: true });
+      return;
+    }
+    const suggestion = suggestDeception(interaction.guildId);
+    const suggested = suggestion.tactics.map((t) => `• **${t.name}** — ${t.execution}`).join("\n");
+    const catalog = DECEPTION_TACTICS.map((t) => `\`${t.id}\` ${t.name} (${t.category})`).join("\n");
+    await interaction.reply({
+      content: [`${suggestion.basis}`, suggested, "", "Full catalog:", catalog].join("\n").slice(0, 2000),
+      ephemeral: true,
+    });
     return;
   }
 
@@ -46,7 +310,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       updateGameState(telemetry);
       await interaction.reply({
         content: `Star Citizen: ${telemetry.event}\nPhase: ${telemetry.phase}\nLocation: ${telemetry.analysis || "unknown"}`,
-        ephemeral: true
+        ephemeral: true,
       });
     } catch (error) {
       console.error("Star Citizen telemetry failed:", error);
@@ -60,6 +324,6 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
     content: state
       ? `Game: ${state.game}\nPhase: ${state.phase}\nEvent: ${state.event}\nPlayers: ${state.players ?? "unknown"}\nUpdated: ${state.updatedAt}`
       : "No game telemetry has been received for this server.",
-    ephemeral: true
+    ephemeral: true,
   });
 }

@@ -5,4 +5,12 @@ dist/
 .env.sandbox
 .DS_Store
 
+# Python virtual environments and cache
+**/.venv/
+**/__pycache__/
+*.pyc
+
 separate sandbox box.txt
+
+# Workspaces: keep only the root lockfile.
+*/package-lock.json

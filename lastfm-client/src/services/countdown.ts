@@ -50,10 +50,10 @@ export class CountdownTimer {
     const now = Date.now();
     const songStart = songStartTime;
     const timeUntilSong = Math.max(0, songStart - now);
-    
+
     // Calculate countdown target (10 seconds before song start, or 3 seconds minimum)
     const countdownTarget = Math.max(3000, timeUntilSong - 10000);
-    
+
     this.state = {
       isActive: true,
       currentTime: Math.ceil(countdownTarget / 1000),
