@@ -6,7 +6,7 @@ primary_region = 'iad'
 
 [env]
   NODE_ENV = 'production'
-  PROGRESS_DATA_PATH = '/data/progress.json'
+  PROGRESS_DATA_PATH = '/app/data/progress.json'
   PORT = '8080'
   MENTAL_HEALTH_URL = 'https://discord-mental-health-service.fly.dev'
 
@@ -22,4 +22,3 @@ primary_region = 'iad'
   cpu_kind = 'shared'
   cpus = 1
   memory_mb = 512
-

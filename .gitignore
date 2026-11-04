@@ -2,8 +2,13 @@
 dist/
 *.log
 .env
+.env.txt
 .env.sandbox
 .DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+/nul
 
 # Python virtual environments and cache
 **/.venv/

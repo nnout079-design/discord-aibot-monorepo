@@ -169,6 +169,20 @@ const rules: GameRule[] = [
     cooldownSeconds: 60,
   },
   {
+    id: "threat-drone",
+    games: ["*"],
+    keywords: ["drone", "uav", "quadcopter", "rotorcraft", "surveillance drone", "aerial drone", "buzzing drone"],
+    response: "Drone detected on stream. Stay in cover and watch the sky.",
+    cooldownSeconds: 60
+  },
+  {
+    id: "threat-ai-unit",
+    games: ["*"],
+    keywords: ["enemy npc", "ai enemy", "enemy bot", "hostile robot", "mech", "sentry", "auto-turret", "autonomous", "hunter-killer"],
+    response: "AI-controlled hostile detected. Expect patrol patterns rather than human behavior.",
+    cooldownSeconds: 90
+  },
+  {
     id: "generic-defeat",
     games: ["*"],
     phases: ["defeat"],
