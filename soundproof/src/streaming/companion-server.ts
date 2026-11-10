@@ -2,6 +2,7 @@ import express, { Request, Response } from "express";
 import OpenAI from "openai";
 import { Client, TextChannel } from "discord.js";
 import { detectGameFromText } from "../gaming/epic";
+import { getDrivingStatus, recordDrivingTelemetry } from "../gaming/driving";
 import { normalizeTelemetry, updateGameState } from "../gaming/game-state";
 import { evaluateGameRules } from "../gaming/rules";
 import { fetchStarCitizenTelemetry } from "../gaming/star-citizen";
@@ -414,6 +415,35 @@ export function startCompanionServer(): void {
       });
       response.status(502).json({ error: "audio-events service unavailable", evidenceId: evidence.id });
     }
+  });
+
+  app.post("/stream/driving/state", (request: Request, response: Response) => {
+    const expectedToken = process.env.STREAM_INGEST_TOKEN;
+    if (!expectedToken || request.header("x-stream-token") !== expectedToken) {
+      response.status(401).json({ error: "unauthorized" });
+      return;
+    }
+
+    const result = recordDrivingTelemetry(request.body);
+    if (!result.ok) {
+      response.status(400).json({ error: result.error });
+      return;
+    }
+    response.status(202).json({ accepted: true, observedAt: result.telemetry.observedAt });
+  });
+
+  app.get("/stream/driving/status", (request: Request, response: Response) => {
+    const expectedToken = process.env.STREAM_INGEST_TOKEN;
+    if (!expectedToken || request.header("x-stream-token") !== expectedToken) {
+      response.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    const guildId = String(request.query.guildId ?? "");
+    if (!guildId) {
+      response.status(400).json({ error: "guildId is required" });
+      return;
+    }
+    response.json(getDrivingStatus(guildId));
   });
 
   app.get("/stream/diagnostics", (request: Request, response: Response) => {

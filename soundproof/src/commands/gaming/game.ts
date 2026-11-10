@@ -1,6 +1,14 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import { getEpicGameLink, epicConfigurationStatus } from "../../gaming/epic";
 import { getGameState, updateGameState } from "../../gaming/game-state";
+import {
+  clearDrivingGoal,
+  DRIVING_GOAL_TYPES,
+  getDrivingStatus,
+  isDrivingGoalType,
+  setDrivingGoal,
+} from "../../gaming/driving";
+import { getSituationBrief } from "../../gaming/situation-brief";
 import { listRules } from "../../gaming/rules";
 import { fetchStarCitizenTelemetry } from "../../gaming/star-citizen";
 import { analyzeDeath, getDiagnosticSummary, requestReaInvestigation } from "../../gaming/diagnostics";
@@ -8,6 +16,7 @@ import { abortAirSupport, getAirSupportStatus, requestAirSupport } from "../../g
 import { DECEPTION_TACTICS, deployDeception, suggestDeception } from "../../gaming/deception";
 import { getPushbulletStatus, sendPushbulletNote } from "../../notifications/pushbullet";
 import { isCoworker } from "../../security/coworkers";
+import { ingestConversationMessage } from "../../streaming/conversation-graph-client";
 
 export const data = new SlashCommandBuilder()
   .setName("game")
@@ -96,6 +105,28 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((command) =>
     command.setName("tactics").setDescription("List deception tactics and context-aware suggestions")
   )
+  .addSubcommand((command) =>
+    command.setName("brief").setDescription("Summarize recent observed cues and uncertainty")
+  )
+  .addSubcommand((command) =>
+    command
+      .setName("drive")
+      .setDescription("Set or inspect an advisory driving goal; does not control the game")
+      .addStringOption((option) =>
+        option
+          .setName("goal")
+          .setDescription("Driving goal")
+          .setRequired(true)
+          .addChoices(
+            ...DRIVING_GOAL_TYPES.map((goal) => ({ name: goal, value: goal })),
+            { name: "stop current goal", value: "stop" },
+            { name: "show status", value: "status" }
+          )
+      )
+      .addStringOption((option) =>
+        option.setName("target").setDescription("Player, vehicle, or place to refer to").setMaxLength(80).setRequired(false)
+      )
+  )
   .addSubcommand((command) => command.setName("star-citizen").setDescription("Fetch Star Citizen API telemetry"));
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -160,6 +191,102 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
             .slice(0, 2000)
         : postmortem.cause,
       ephemeral: true,
+    });
+    return;
+  }
+
+  if (action === "brief") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Gaming briefs require a Discord server.", ephemeral: true });
+      return;
+    }
+    const brief = await getSituationBrief(interaction.guildId);
+    const cues = brief.cues.map(cue => {
+      const confidence = cue.confidence === undefined ? "" : `, ${(cue.confidence * 100).toFixed(0)}% confidence`;
+      const event = cue.event.replace(/@/g, "@\u200b");
+      return `• [${cue.source}, ${cue.outcome}${confidence}, ${cue.ageSeconds}s ago] ${event}`;
+    });
+    await interaction.reply({
+      content: [
+        `**Recent cues (up to 3, last 5 minutes; ${brief.advisor} advisor)**`,
+        ...(cues.length ? cues : ["No current cues."]),
+        brief.guidance
+      ].join("\n").slice(0, 2000),
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
+    return;
+  }
+
+  if (action === "drive") {
+    if (!interaction.guildId || !interaction.channelId) {
+      await interaction.reply({ content: "Driving goals require a server channel.", ephemeral: true });
+      return;
+    }
+
+    const selectedGoal = interaction.options.getString("goal", true);
+    if (selectedGoal === "status") {
+      const status = getDrivingStatus(interaction.guildId);
+      const goal = status.goal
+        ? `Goal: **${status.goal.goal}**${status.goal.target ? ` ${status.goal.target.replace(/@/g, "@\u200b")}` : ""} (${Math.max(0, Math.ceil((Date.parse(status.goal.expiresAt) - Date.now()) / 60_000))}m remaining)`
+        : "No active driving goal.";
+      const vehicle = status.telemetry
+        ? [
+            `Latest vehicle state (${status.telemetry.game}): ${status.telemetry.vehicle.speedMetersPerSecond.toFixed(1)} m/s, heading ${status.telemetry.vehicle.headingDegrees.toFixed(0)}°, position (${status.telemetry.vehicle.position.x}, ${status.telemetry.vehicle.position.y})`,
+            status.telemetry.track ? `Track: ${status.telemetry.track.name}${status.telemetry.track.segment ? ` — ${status.telemetry.track.segment}` : ""}` : "",
+            `Nearby objects: ${status.telemetry.nearby.length}`,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : "No fresh vehicle telemetry. Connect a game-specific capture adapter to the protected /stream/driving/state endpoint.";
+      await interaction.reply({
+        content: `${goal}\n${vehicle}\nAdvisory only; this bot does not issue game controls.`,
+        ephemeral: true,
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+
+    if (selectedGoal === "stop") {
+      clearDrivingGoal(interaction.guildId);
+      await interaction.reply({
+        content: "Cleared the active driving goal. No game controls were issued.",
+        ephemeral: true,
+      });
+      return;
+    }
+
+    if (!isDrivingGoalType(selectedGoal)) {
+      await interaction.reply({ content: "Unsupported driving goal.", ephemeral: true });
+      return;
+    }
+
+    const target = interaction.options.getString("target")?.trim() || undefined;
+    if (selectedGoal === "follow" && !target) {
+      await interaction.reply({ content: "The follow goal requires a player, vehicle, or place target.", ephemeral: true });
+      return;
+    }
+    const goal = setDrivingGoal({
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      requestedBy: interaction.user.id,
+      game: getGameState(interaction.guildId)?.game ?? "unknown",
+      goal: selectedGoal,
+      target,
+    });
+    void ingestConversationMessage({
+      id: `driving-goal:${interaction.guildId}:${interaction.user.id}:${goal.createdAt}`,
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      authorId: interaction.user.id,
+      content: `driving goal ${goal.goal}${goal.target ? ` target ${goal.target}` : ""}`,
+      timestamp: Date.now(),
+      source: "game",
+    });
+    await interaction.reply({
+      content: `Recorded the **${goal.goal}** driving goal${goal.target ? ` for ${goal.target.replace(/@/g, "@\u200b")}` : ""}. It expires in 30 minutes. This is an advisory intent only; no steering, throttle, brakes, or other game controls are sent.`,
+      ephemeral: true,
+      allowedMentions: { parse: [] },
     });
     return;
   }
