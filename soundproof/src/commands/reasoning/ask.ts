@@ -3,8 +3,6 @@ import { HybridReasoner } from "../../reasoning/reasoning";
 import { MentalHealthClient } from "../../reasoning/engines/mental-health-client";
 import { isCoworker } from "../../security/coworkers";
 
-const reasoner = new HybridReasoner();
-
 function getMentalHealthClient(): MentalHealthClient | undefined {
   const baseUrl = process.env.MENTAL_HEALTH_URL;
   if (!baseUrl) return undefined;
@@ -20,6 +18,14 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
   if (!isCoworker(interaction.user)) {
     await interaction.reply({
       content: "This assistant is available to approved coworkers only.",
+      ephemeral: true,
+    });
+    return;
+  }
+
+  if (!process.env.CLAUDE_API_KEY) {
+    await interaction.reply({
+      content: "Claude reasoning is unavailable because CLAUDE_API_KEY is not configured on this app.",
       ephemeral: true,
     });
     return;
@@ -64,7 +70,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       }
     }
 
-    const result = await reasoner.reason(question);
+    const result = await new HybridReasoner().reason(question);
     const fields = [
       {
         name: "Question",
