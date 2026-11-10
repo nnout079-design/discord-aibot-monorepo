@@ -4,6 +4,7 @@ import { evaluateGameRules } from "../gaming/rules";
 import { sendPushbulletNote } from "../notifications/pushbullet";
 import { VehicleDetectionResult } from "./audio-events-client";
 import { ingestConversationMessage } from "./conversation-graph-client";
+import { recordAcousticContact } from "../gaming/friend-foe";
 
 let discordClient: Client | undefined;
 
@@ -37,9 +38,9 @@ async function sendWebhook(input: VehicleCallbackInput): Promise<void> {
         topLabel: input.result.topLabel,
         detections: input.result.detections,
         model: input.result.model,
-        detectedAt: new Date().toISOString()
+        detectedAt: new Date().toISOString(),
       }),
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(10000),
     });
   } catch (error) {
     console.error("Vehicle noise webhook failed:", error);
@@ -50,12 +51,28 @@ export async function handleVehicleDetection(input: VehicleCallbackInput): Promi
   if (!input.result.isVehicle) return null;
 
   const topLabel = input.result.topLabel ?? "vehicle";
+  const aerialDetection = input.result.detections
+    .filter((detection) =>
+      /\b(?:aircraft|airplane|helicopter|jet|propeller|fixed[- ]wing|drone|uav|quadcopter|rotorcraft)\b/i.test(
+        detection.label
+      )
+    )
+    .sort((a, b) => b.score - a.score)[0];
+  if (aerialDetection) {
+    recordAcousticContact({
+      guildId: input.guildId,
+      channelId: input.graphChannelId ?? input.channelId,
+      label: aerialDetection.label,
+      score: aerialDetection.score,
+    });
+  }
+
   const telemetry = normalizeTelemetry({
     guildId: input.guildId,
     channelId: input.channelId,
     game: input.game ?? "unknown",
     event: `vehicle-noise ${topLabel}`,
-    analysis: input.result.detections.map(d => `${d.label}:${d.score.toFixed(2)}`).join(", ")
+    analysis: input.result.detections.map((d) => `${d.label}:${d.score.toFixed(2)}`).join(", "),
   });
   if (!telemetry) return null;
 
@@ -65,21 +82,29 @@ export async function handleVehicleDetection(input: VehicleCallbackInput): Promi
     guildId: input.guildId,
     channelId: input.graphChannelId ?? input.channelId,
     authorId: input.userId ?? "audio-observer",
-    content: `${topLabel}: ${input.result.detections.map(detection => detection.label).join(", ")}`,
+    content: `${topLabel}: ${input.result.detections.map((detection) => detection.label).join(", ")}`,
     timestamp: Date.now(),
     source: "audio",
   });
   await sendWebhook(input);
   if (/siren|emergency|police|ambulance|fire engine/i.test(topLabel)) {
-    await sendPushbulletNote({
-      title: `${input.game ?? "Game"}: emergency vehicle detected`,
-      body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}.`
-    }, `vehicle-emergency:${input.guildId}:${topLabel}`, 300_000);
+    await sendPushbulletNote(
+      {
+        title: `${input.game ?? "Game"}: emergency vehicle detected`,
+        body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}.`,
+      },
+      `vehicle-emergency:${input.guildId}:${topLabel}`,
+      300_000
+    );
   } else if (/drone|uav|quadcopter|rotorcraft|helicopter|aircraft|jet|propeller|fixed-wing/i.test(topLabel)) {
-    await sendPushbulletNote({
-      title: `${input.game ?? "Game"}: aerial threat detected`,
-      body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}. Watch the sky for drones or flyovers.`
-    }, `vehicle-aerial:${input.guildId}:${topLabel}`, 300_000);
+    await sendPushbulletNote(
+      {
+        title: `${input.game ?? "Game"}: aerial threat detected`,
+        body: `${topLabel} detected from ${input.source} audio at ${new Date().toISOString()}. Watch the sky for drones or flyovers.`,
+      },
+      `vehicle-aerial:${input.guildId}:${topLabel}`,
+      300_000
+    );
   }
 
   if (reaction && discordClient) {

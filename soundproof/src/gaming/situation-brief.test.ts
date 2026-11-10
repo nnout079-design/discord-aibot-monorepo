@@ -27,26 +27,23 @@ function evidence(
   });
 }
 
-test("situation brief limits attention to the three newest event-bearing cues", async () => {
+test("situation brief limits attention to the eight newest event-bearing cues", async () => {
   const guildId = "brief-limited-cues";
-  evidence(guildId, "first");
-  evidence(guildId, "second");
-  evidence(guildId, "third");
-  evidence(guildId, "fourth");
+  for (let index = 1; index <= 10; index++) evidence(guildId, `cue ${index}`);
 
   const brief = await getSituationBrief(guildId);
 
   assert.equal(brief.advisor, "local");
   assert.deepEqual(
     brief.cues.map((cue) => cue.event),
-    ["fourth", "third", "second"]
+    ["cue 10", "cue 9", "cue 8", "cue 7", "cue 6", "cue 5", "cue 4", "cue 3"]
   );
 });
 
-test("situation brief omits stale, skipped, and eventless evidence", async () => {
+test("situation brief omits evidence older than ten minutes, skipped, and eventless evidence", async () => {
   const guildId = "brief-filters-evidence";
   const stale = evidence(guildId, "stale cue");
-  stale.observedAt = new Date(Date.now() - 6 * 60 * 1000).toISOString();
+  stale.observedAt = new Date(Date.now() - 11 * 60 * 1000).toISOString();
   evidence(guildId, "skipped cue", { outcome: "skipped" });
   evidence(guildId, "", { detail: "No event provided" });
 

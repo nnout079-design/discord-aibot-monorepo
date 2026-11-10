@@ -10,6 +10,8 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 - **Air support call-ins** — `/game air-support` dispatches helicopters/planes on strike, escort, troop transport, recon, repair, and resupply missions with a 9-line-style brief, abort codes, and cooldowns.
 - **Deception tactics** — `/game decoy` and `/game tactics` suggest and deploy feints, lures, bait detection, mimicry, and audio/information tricks.
 - **Drone / AI threat detection** — vision and audio rules surface drones, UAVs, enemy NPCs, and autonomous threats.
+- **Friend/foe contact cues** — consented Discord voice uses Whisper to capture explicit friendly/hostile callouts; aircraft-like acoustic detections stay unidentified until a player identifies them. `/game friend-foe` shows unverified cues for five minutes.
+- **Multimodal situation brief** — `/game brief` fuses recent Whisper, audio, vision, and game-telemetry diagnostics; `/game speak` optionally reads the brief aloud on demand.
 - **Emergency vehicle alerts** — police, ambulance, fire-engine, and aircraft detections trigger Discord messages and optional Pushbullet pushes.
 - **Pushbullet integration** — `PUSHBULLET_API_TOKEN` enables operator pushes for deaths, threats, and air-support tasking.
 
@@ -21,7 +23,9 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 - `/game decoy` — deploy a deception tactic.
 - `/game tactics` — get context-aware deception suggestions.
 - `/game postmortem` — review the last death analysis.
-- `/game brief` — review up to three recent cues and cautious coaching, without automating gameplay.
+- `/game brief` — review up to eight cues from the last ten minutes with cautious coaching, without automating gameplay.
+- `/game friend-foe` — review recent Whisper callouts and unidentified acoustic contacts.
+- `/game speak` — synthesize and play the current situation brief in your voice channel after an explicit request.
 - `/game drive goal:status` — inspect the current goal and fresh vehicle telemetry.
 - `/game drive goal:follow|race|park|assist` — record an advisory driving goal; follow requires a target.
 - `/game drive goal:stop` — clear the current goal.
@@ -34,6 +38,7 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 
 - `POST /stream/frame` — ingest a frame (JSON + `x-stream-token`).
 - `POST /stream/audio` — ingest a base64 audio clip.
+- `GET /stream/friend-foe/status?guildId=...` — fetch short-lived contact cues (`x-stream-token` required).
 - `POST /stream/driving/state` — submit vehicle position, speed, heading, nearby vehicles/obstacles, and optional track waypoints (JSON + `x-stream-token`).
 - `GET /stream/driving/status?guildId=...` — fetch the active goal and fresh telemetry (`x-stream-token` required).
 - `GET /health` — service health.
@@ -60,12 +65,15 @@ Driving telemetry payload:
     "segment": "north bend",
     "lap": 2,
     "totalLaps": 5,
-    "waypoints": [{ "x": 12, "y": 8 }, { "x": 13, "y": 9 }]
+    "waypoints": [
+      { "x": 12, "y": 8 },
+      { "x": 13, "y": 9 }
+    ]
   }
 }
 ```
 
-Conversation memory uses voice transcripts and audio/game observations only; it does not subscribe to Discord text messages. `/stream start` is coworker-restricted and displays a reminder to inform voice participants and obtain consent. Conversation graph memory is in-memory and expires after 30 minutes. Discord bots cannot receive participant camera video directly; a trusted capture client is needed for video frames. Set `CONVERSATION_GRAPH_TOKEN` on both services and optionally restrict channels with `CONVERSATION_GRAPH_CHANNEL_IDS`.
+Conversation memory uses voice transcripts and audio/game observations only; it does not subscribe to Discord text messages. `/stream start` is coworker-restricted and displays a reminder to inform voice participants and obtain consent. Discord speaking activity and the receiver's one-second silence boundary provide utterance/VAD segmentation; each clip is capped at 20 seconds. Discord's authenticated speaker ID labels each transcript; no voiceprints or biometric embeddings are created. Whisper requires `OPENAI_API_KEY`; `/health` reports whether transcription is configured and how many guilds currently have voice capture active. `/game brief` considers up to eight cues from the last ten minutes across voice, vision, audio, and telemetry. Friend/foe cues come only from explicit, non-hedged spoken designations; aircraft-like acoustic detections stay unknown until identified. Cues expire after five minutes and do not retain a second copy of the full transcript. Conversation graph memory is in-memory and expires after 30 minutes. `/game speak` is explicit/on-demand, speaks only the brief, and uses OpenAI TTS with a generic voice. Discord bots cannot receive participant camera video directly; a trusted capture client is needed for video frames. Set `CONVERSATION_GRAPH_TOKEN` on both services and optionally restrict channels with `CONVERSATION_GRAPH_CHANNEL_IDS`.
 
 ## Scripts
 

@@ -26,9 +26,9 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
     }
     startVoiceTranscription(voiceChannel, interaction.channel as TextChannel);
     await interaction.reply(
-      `Voice transcription and media-only conversation memory started for **${voiceChannel.name}**. ` +
-        "Use this only after informing everyone in voice and getting their consent. No text-channel messages are ingested. " +
-        "An external capture client is required for video frames."
+      `Whisper transcription and media-only conversation memory started for **${voiceChannel.name}**. ` +
+        "Use this only after informing everyone in voice and getting their consent. Explicit spoken friendly/hostile callouts appear as unverified `/game friend-foe` cues; acoustic detections alone never determine allegiance. " +
+        "No text-channel messages are ingested. An external capture client is required for video frames."
     );
     return;
   }

@@ -1,6 +1,48 @@
 import OpenAI, { toFile } from "openai";
 
-export async function transcribeAudio(audio: Buffer, filename = "discord-audio.wav"): Promise<string> {
+export interface TranscriptionResult {
+  text: string;
+  language: string;
+  confidence?: number;
+}
+
+interface TranscriptionSegmentScore {
+  avg_logprob: number;
+  no_speech_prob: number;
+  start: number;
+  end: number;
+}
+
+export function estimateTranscriptionConfidence(
+  segments: TranscriptionSegmentScore[] | undefined
+): number | undefined {
+  if (!segments?.length) return undefined;
+
+  let weightedScore = 0;
+  let totalWeight = 0;
+  for (const segment of segments) {
+    if (
+      !Number.isFinite(segment.avg_logprob) ||
+      !Number.isFinite(segment.no_speech_prob) ||
+      segment.no_speech_prob < 0 ||
+      segment.no_speech_prob > 1
+    ) {
+      continue;
+    }
+
+    const weight =
+      Number.isFinite(segment.start) && Number.isFinite(segment.end) && segment.end > segment.start
+        ? segment.end - segment.start
+        : 1;
+    const score = Math.exp(Math.min(0, segment.avg_logprob)) * (1 - segment.no_speech_prob);
+    weightedScore += score * weight;
+    totalWeight += weight;
+  }
+
+  return totalWeight ? weightedScore / totalWeight : undefined;
+}
+
+export async function transcribeAudio(audio: Buffer, filename = "discord-audio.wav"): Promise<TranscriptionResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY is not configured");
@@ -10,6 +52,12 @@ export async function transcribeAudio(audio: Buffer, filename = "discord-audio.w
   const result = await client.audio.transcriptions.create({
     file: await toFile(audio, filename),
     model: "whisper-1",
+    response_format: "verbose_json",
   });
-  return result.text;
+
+  return {
+    text: result.text,
+    language: result.language,
+    ...(result.segments ? { confidence: estimateTranscriptionConfidence(result.segments) } : {}),
+  };
 }

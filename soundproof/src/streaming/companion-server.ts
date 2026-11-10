@@ -19,6 +19,8 @@ import { detectVehicleNoise } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
 import { getLlmStatus, isServiceHealthy, startLlmAwareness } from "./llm-awareness";
 import { ingestConversationMessage } from "./conversation-graph-client";
+import { getFriendFoeStatus } from "../gaming/friend-foe";
+import { getVoiceTranscriptionStatus } from "./voice-transcriber";
 
 export interface VideoFrame {
   guildId: string;
@@ -47,20 +49,20 @@ export function startCompanionServer(): void {
   app.use(express.json({ limit: "8mb" }));
 
   startLlmAwareness({
-    onTransition: transition => {
+    onTransition: (transition) => {
       console.log(
         `[llm-awareness] ${transition.service}: ${transition.from} -> ${transition.to}` +
-          (transition.detail ? ` (${transition.detail})` : ""),
+          (transition.detail ? ` (${transition.detail})` : "")
       );
       const alertChannelId = process.env.LLM_ALERT_CHANNEL_ID;
       if (discordClient && alertChannelId) {
         void discordClient.channels
           .fetch(alertChannelId)
-          .then(channel => {
+          .then((channel) => {
             if (channel?.isTextBased()) {
               void (channel as TextChannel).send(
                 `LLM machine set **${transition.service}** is now **${transition.to.toUpperCase()}**` +
-                  (transition.detail ? ` — ${transition.detail}` : ""),
+                  (transition.detail ? ` — ${transition.detail}` : "")
               );
             }
           })
@@ -74,10 +76,11 @@ export function startCompanionServer(): void {
     response.json({
       ok: true,
       latestFrameAt: latestFrame?.capturedAt ?? null,
+      voiceTranscription: getVoiceTranscriptionStatus(),
       llm: {
-        configured: sets.filter(s => s.configured).length,
-        healthy: sets.filter(s => s.healthy).length,
-        sets: sets.map(s => ({
+        configured: sets.filter((s) => s.configured).length,
+        healthy: sets.filter((s) => s.healthy).length,
+        sets: sets.map((s) => ({
           name: s.name,
           configured: s.configured,
           healthy: s.healthy,
@@ -115,6 +118,16 @@ export function startCompanionServer(): void {
     try {
       const telemetry = await fetchStarCitizenTelemetry(guildId, channelId);
       const reaction = evaluateGameRules(updateGameState(telemetry));
+      recordDiagnostic({
+        guildId,
+        channelId,
+        game: telemetry.game,
+        source: "telemetry",
+        stage: "telemetry",
+        outcome: "ok",
+        event: `${telemetry.game}: ${telemetry.event}`,
+        detail: telemetry.analysis,
+      });
       void ingestConversationMessage({
         id: `telemetry:${guildId}:${channelId}:${telemetry.observedAt}`,
         guildId,
@@ -350,7 +363,17 @@ export function startCompanionServer(): void {
     const startedAt = Date.now();
     const contentHash = hashObservation(audioBase64);
     if (process.env.AUDIO_EVENTS_URL && !isServiceHealthy("audio-events")) {
-      const evidence = recordDiagnostic({ guildId, channelId, game: game ?? "unknown", source: "audio", stage: "audio", outcome: "failed", latencyMs: 0, contentHash, detail: "audio-events machine set reported down by llm-awareness" });
+      const evidence = recordDiagnostic({
+        guildId,
+        channelId,
+        game: game ?? "unknown",
+        source: "audio",
+        stage: "audio",
+        outcome: "failed",
+        latencyMs: 0,
+        contentHash,
+        detail: "audio-events machine set reported down by llm-awareness",
+      });
       response.status(503).json({ error: "audio-events machine set is down", evidenceId: evidence.id });
       return;
     }
@@ -429,6 +452,18 @@ export function startCompanionServer(): void {
       response.status(400).json({ error: result.error });
       return;
     }
+    recordDiagnostic({
+      guildId: result.telemetry.guildId,
+      channelId: result.telemetry.channelId,
+      game: result.telemetry.game,
+      source: "telemetry",
+      stage: "telemetry",
+      outcome: "ok",
+      event: `vehicle telemetry: ${result.telemetry.vehicle.speedMetersPerSecond.toFixed(1)} m/s, heading ${result.telemetry.vehicle.headingDegrees.toFixed(0)}°`,
+      detail: result.telemetry.track
+        ? `Track ${result.telemetry.track.name}${result.telemetry.track.segment ? `, ${result.telemetry.track.segment}` : ""}`
+        : "Track context unavailable.",
+    });
     response.status(202).json({ accepted: true, observedAt: result.telemetry.observedAt });
   });
 
@@ -444,6 +479,26 @@ export function startCompanionServer(): void {
       return;
     }
     response.json(getDrivingStatus(guildId));
+  });
+
+  app.get("/stream/friend-foe/status", (request: Request, response: Response) => {
+    const expectedToken = process.env.STREAM_INGEST_TOKEN;
+    if (!expectedToken || request.header("x-stream-token") !== expectedToken) {
+      response.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    const guildId = String(request.query.guildId ?? "");
+    if (!guildId) {
+      response.status(400).json({ error: "guildId is required" });
+      return;
+    }
+    response.json({
+      guildId,
+      retentionSeconds: 300,
+      reports: getFriendFoeStatus(guildId),
+      caveat:
+        "Voice labels are transcribed callouts, not verified identities. Acoustic contacts remain unknown until explicitly identified.",
+    });
   });
 
   app.get("/stream/diagnostics", (request: Request, response: Response) => {

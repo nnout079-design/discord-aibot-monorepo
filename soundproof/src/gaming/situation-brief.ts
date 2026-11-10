@@ -1,8 +1,8 @@
 import OpenAI from "openai";
 import { getDiagnosticSummary } from "./diagnostics";
 
-const MAX_CUES = 3;
-const MAX_AGE_MS = 5 * 60 * 1000;
+const MAX_CUES = 8;
+const MAX_AGE_MS = 10 * 60 * 1000;
 const LOW_CONFIDENCE = 0.7;
 
 export interface SituationCue {
@@ -58,7 +58,7 @@ function getRecentCues(guildId: string, now: number): SituationCue[] {
 
 function getLocalGuidance(cues: SituationCue[]): string {
   if (!cues.length) {
-    return "No event-bearing evidence from the last five minutes is available. Current or hidden game state is unknown.";
+    return "No event-bearing evidence from the last ten minutes is available. Current or hidden game state is unknown.";
   }
   const uncertain = cues.some(
     (cue) => cue.outcome !== "ok" || (cue.confidence !== undefined && cue.confidence < LOW_CONFIDENCE)
@@ -75,7 +75,7 @@ async function getAiGuidance(cues: SituationCue[]): Promise<string | undefined> 
     const client = new OpenAI({ apiKey, timeout: 12_000, maxRetries: 0 });
     const result = await client.chat.completions.create({
       model: "gpt-4o-mini",
-      max_tokens: 140,
+      max_tokens: 220,
       messages: [
         {
           role: "system",
@@ -100,7 +100,7 @@ export async function getSituationBrief(guildId: string, now = Date.now()): Prom
     return {
       advisor: "openai",
       cues,
-      guidance: `${guidance}\n\nBased only on up to three recent cues; hidden or unobserved state remains unknown. Advisory only—no game control.`,
+      guidance: `${guidance}\n\nBased only on up to eight recent cues from the last ten minutes; hidden or unobserved state remains unknown. Advisory only—no game control.`,
     };
   }
   return { advisor: "local", cues, guidance: getLocalGuidance(cues) };

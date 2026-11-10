@@ -17,6 +17,8 @@ import { DECEPTION_TACTICS, deployDeception, suggestDeception } from "../../gami
 import { getPushbulletStatus, sendPushbulletNote } from "../../notifications/pushbullet";
 import { isCoworker } from "../../security/coworkers";
 import { ingestConversationMessage } from "../../streaming/conversation-graph-client";
+import { getFriendFoeStatus } from "../../gaming/friend-foe";
+import { speakInVoiceChannel } from "../../streaming/voice-output";
 
 export const data = new SlashCommandBuilder()
   .setName("game")
@@ -28,6 +30,12 @@ export const data = new SlashCommandBuilder()
       .addStringOption((option) =>
         option.setName("game").setDescription("Epic app slug or game identifier").setRequired(true)
       )
+  )
+  .addSubcommand((command) =>
+    command.setName("friend-foe").setDescription("Review recent voice and acoustic contact cues")
+  )
+  .addSubcommand((command) =>
+    command.setName("speak").setDescription("Speak the current situation brief in your voice channel")
   )
   .addSubcommand((command) => command.setName("status").setDescription("Show the current game telemetry state"))
   .addSubcommand((command) => command.setName("rules").setDescription("List active game reaction rules"))
@@ -105,9 +113,7 @@ export const data = new SlashCommandBuilder()
   .addSubcommand((command) =>
     command.setName("tactics").setDescription("List deception tactics and context-aware suggestions")
   )
-  .addSubcommand((command) =>
-    command.setName("brief").setDescription("Summarize recent observed cues and uncertainty")
-  )
+  .addSubcommand((command) => command.setName("brief").setDescription("Summarize recent observed cues and uncertainty"))
   .addSubcommand((command) =>
     command
       .setName("drive")
@@ -124,7 +130,11 @@ export const data = new SlashCommandBuilder()
           )
       )
       .addStringOption((option) =>
-        option.setName("target").setDescription("Player, vehicle, or place to refer to").setMaxLength(80).setRequired(false)
+        option
+          .setName("target")
+          .setDescription("Player, vehicle, or place to refer to")
+          .setMaxLength(80)
+          .setRequired(false)
       )
   )
   .addSubcommand((command) => command.setName("star-citizen").setDescription("Fetch Star Citizen API telemetry"));
@@ -151,6 +161,63 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       .map((rule) => `• ${rule.id}: ${rule.response}`)
       .join("\n");
     await interaction.reply({ content: summary, ephemeral: true });
+    return;
+  }
+
+  if (action === "friend-foe") {
+    if (!interaction.guildId) {
+      await interaction.reply({ content: "Friend/foe cues require a Discord server.", ephemeral: true });
+      return;
+    }
+    const reports = getFriendFoeStatus(interaction.guildId).slice(0, 12);
+    const lines = reports.map((report) => {
+      const source =
+        report.source === "voice"
+          ? `Whisper voice callout${report.reportedBy ? ` by <@${report.reportedBy}>` : ""}`
+          : "acoustic detection";
+      const remainingSeconds = Math.max(0, Math.ceil((Date.parse(report.expiresAt) - Date.now()) / 1000));
+      return `• **${report.affiliation.toUpperCase()}** — ${report.target} (${source}, ${remainingSeconds}s remaining)`;
+    });
+    await interaction.reply({
+      content: [
+        "**Recent friend/foe cues (5-minute window)**",
+        ...(lines.length
+          ? lines
+          : ["No current contact cues. Start `/stream start` in voice after everyone has consented."]),
+        "Voice labels require explicit spoken callouts; acoustic detections stay unidentified. These are unverified cues, not identity or allegiance checks.",
+      ]
+        .join("\n")
+        .slice(0, 2000),
+      ephemeral: true,
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  if (action === "speak") {
+    const voiceChannel = interaction.guild?.members.cache.get(interaction.user.id)?.voice.channel;
+    if (!interaction.guildId || !voiceChannel?.isVoiceBased()) {
+      await interaction.reply({
+        content: "Join a voice channel in a server before requesting a spoken brief.",
+        ephemeral: true,
+      });
+      return;
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      const brief = await getSituationBrief(interaction.guildId);
+      const cueText = brief.cues.map((cue) => `${cue.source} cue: ${cue.event}.`).join(" ");
+      await speakInVoiceChannel(voiceChannel, `${cueText} ${brief.guidance}`);
+      await interaction.editReply(
+        "Spoke the current situation brief in your voice channel. It is advisory and based only on recent cues."
+      );
+    } catch (error) {
+      console.error("Situation brief voice playback failed:", error);
+      await interaction.editReply(
+        "Could not synthesize or play the situation brief. Check the OpenAI API and voice-channel permissions."
+      );
+    }
     return;
   }
 
@@ -201,19 +268,21 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       return;
     }
     const brief = await getSituationBrief(interaction.guildId);
-    const cues = brief.cues.map(cue => {
+    const cues = brief.cues.map((cue) => {
       const confidence = cue.confidence === undefined ? "" : `, ${(cue.confidence * 100).toFixed(0)}% confidence`;
       const event = cue.event.replace(/@/g, "@\u200b");
       return `• [${cue.source}, ${cue.outcome}${confidence}, ${cue.ageSeconds}s ago] ${event}`;
     });
     await interaction.reply({
       content: [
-        `**Recent cues (up to 3, last 5 minutes; ${brief.advisor} advisor)**`,
+        `**Recent cues (up to 8, last 10 minutes; ${brief.advisor} advisor)**`,
         ...(cues.length ? cues : ["No current cues."]),
-        brief.guidance
-      ].join("\n").slice(0, 2000),
+        brief.guidance,
+      ]
+        .join("\n")
+        .slice(0, 2000),
       ephemeral: true,
-      allowedMentions: { parse: [] }
+      allowedMentions: { parse: [] },
     });
     return;
   }
@@ -233,7 +302,9 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       const vehicle = status.telemetry
         ? [
             `Latest vehicle state (${status.telemetry.game}): ${status.telemetry.vehicle.speedMetersPerSecond.toFixed(1)} m/s, heading ${status.telemetry.vehicle.headingDegrees.toFixed(0)}°, position (${status.telemetry.vehicle.position.x}, ${status.telemetry.vehicle.position.y})`,
-            status.telemetry.track ? `Track: ${status.telemetry.track.name}${status.telemetry.track.segment ? ` — ${status.telemetry.track.segment}` : ""}` : "",
+            status.telemetry.track
+              ? `Track: ${status.telemetry.track.name}${status.telemetry.track.segment ? ` — ${status.telemetry.track.segment}` : ""}`
+              : "",
             `Nearby objects: ${status.telemetry.nearby.length}`,
           ]
             .filter(Boolean)
@@ -263,7 +334,10 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
 
     const target = interaction.options.getString("target")?.trim() || undefined;
     if (selectedGoal === "follow" && !target) {
-      await interaction.reply({ content: "The follow goal requires a player, vehicle, or place target.", ephemeral: true });
+      await interaction.reply({
+        content: "The follow goal requires a player, vehicle, or place target.",
+        ephemeral: true,
+      });
       return;
     }
     const goal = setDrivingGoal({
