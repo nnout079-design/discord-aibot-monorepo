@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { Client, TextChannel } from "discord.js";
 import { detectGameFromText } from "../gaming/epic";
 import { getDrivingStatus, recordDrivingTelemetry } from "../gaming/driving";
+import { recordTelemetryObservations } from "../gaming/world-model";
 import { normalizeTelemetry, updateGameState } from "../gaming/game-state";
 import { evaluateGameRules } from "../gaming/rules";
 import { fetchStarCitizenTelemetry } from "../gaming/star-citizen";
@@ -472,6 +473,7 @@ export function startCompanionServer(): void {
       response.status(400).json({ error: result.error });
       return;
     }
+    recordTelemetryObservations(result.telemetry);
     recordDiagnostic({
       guildId: result.telemetry.guildId,
       channelId: result.telemetry.channelId,

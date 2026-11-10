@@ -1,7 +1,11 @@
+import type { DrivingTelemetry } from "./driving";
+
 export type WorldSource = "vision" | "audio" | "voice" | "telemetry";
 export type WorldEventKind =
   | "air-contact"
   | "ground-vehicle"
+  | "vehicle-state"
+  | "obstacle"
   | "explosion"
   | "gunfire"
   | "objective"
@@ -170,8 +174,65 @@ export function recordVisualObservations(input: {
   });
 }
 
+export function recordTelemetryObservations(telemetry: DrivingTelemetry, now = Date.now()): WorldObservation[] {
+  const existing = observationsByGuild.get(telemetry.guildId) ?? [];
+  observationsByGuild.set(
+    telemetry.guildId,
+    existing.filter(
+      (observation) =>
+        observation.source !== "telemetry" ||
+        observation.channelId !== telemetry.channelId ||
+        observation.game !== telemetry.game
+    )
+  );
+
+  const position = telemetry.vehicle.position;
+  const coordinates = [position.x, position.y, position.z].filter((value) => value !== undefined);
+  const recorded = [
+    recordWorldObservation(
+      {
+        guildId: telemetry.guildId,
+        channelId: telemetry.channelId,
+        game: telemetry.game,
+        source: "telemetry",
+        kind: "vehicle-state",
+        label: `player vehicle at (${coordinates.map((value) => value.toFixed(1)).join(", ")}), ${telemetry.vehicle.speedMetersPerSecond.toFixed(1)} m/s, heading ${telemetry.vehicle.headingDegrees.toFixed(0)}°`,
+        confidence: 0.9,
+      },
+      now
+    ),
+  ];
+
+  for (const nearby of telemetry.nearby) {
+    const nearbyPosition = [nearby.position.x, nearby.position.y, nearby.position.z]
+      .filter((value) => value !== undefined)
+      .map((value) => value.toFixed(1))
+      .join(", ");
+    const distance = nearby.distanceMeters === undefined ? "" : `, ${nearby.distanceMeters.toFixed(1)} m away`;
+    recorded.push(
+      recordWorldObservation(
+        {
+          guildId: telemetry.guildId,
+          channelId: telemetry.channelId,
+          game: telemetry.game,
+          source: "telemetry",
+          kind: nearby.type === "vehicle" ? "ground-vehicle" : "obstacle",
+          label: `${nearby.label ?? nearby.type} at (${nearbyPosition})${distance}`,
+          confidence: 0.9,
+        },
+        now
+      )
+    );
+  }
+  return recorded.filter((observation): observation is WorldObservation => observation !== undefined);
+}
+
 function buildAdvisory(observation: CurrentWorldObservation): string {
   switch (observation.kind) {
+    case "vehicle-state":
+      return "Recent vehicle telemetry is available; confirm its freshness and game context before relying on it.";
+    case "obstacle":
+      return "Telemetry reported a nearby obstacle; confirm its current position in game.";
     case "air-contact":
       return "Possible air contact reported; check the current screen and ask a teammate to confirm. Identity and direction are unknown unless explicitly reported.";
     case "ground-vehicle":

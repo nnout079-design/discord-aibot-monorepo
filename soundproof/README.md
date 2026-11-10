@@ -12,7 +12,7 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 - **Drone / AI threat detection** — vision and audio rules surface drones, UAVs, enemy NPCs, and autonomous threats.
 - **Friend/foe contact cues** — consented Discord voice uses Whisper to capture explicit friendly/hostile callouts; aircraft-like acoustic detections stay unidentified until a player identifies them. `/game friend-foe` shows unverified cues for five minutes.
 - **Multimodal situation brief** — `/game brief` fuses recent Whisper, audio, vision, and game-telemetry diagnostics; `/game speak` optionally reads the brief aloud on demand.
-- **Short-lived world model** — combines visible categories, AudioSet events, and explicit squad callouts with source, rough confidence, age, expiry, and corroborating sources. It never infers hidden state or allegiance from sound, and only emits verification-oriented advice.
+- **Short-lived world model** — combines visible categories, AudioSet events, fresh vehicle telemetry, and explicit squad callouts with source, rough confidence, age, expiry, and same-channel/game corroboration. It never infers hidden state or allegiance from sound, and only emits verification-oriented advice.
 - **Emergency vehicle alerts** — police, ambulance, fire-engine, and aircraft detections trigger Discord messages and optional Pushbullet pushes.
 - **Pushbullet integration** — `PUSHBULLET_API_TOKEN` enables operator pushes for deaths, threats, and air-support tasking.
 
