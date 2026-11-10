@@ -9,8 +9,18 @@ import * as wellnessCommand from './commands/wellness';
 import { recordActivity } from './progress/tracker';
 import { attachGameReactionClient, startCompanionServer } from './streaming/companion-server';
 import { attachVehicleCallbackClient } from './streaming/vehicle-callback';
+import { ingestDiscordMessage, redactConversationMessage } from './streaming/conversation-graph-client';
 dotenv.config();
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
+const conversationMemoryEnabled = Boolean(
+	(process.env.CONVERSATION_GRAPH_CHANNEL_IDS ?? "").split(",").some(channelId => channelId.trim()),
+);
+const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates];
+if (conversationMemoryEnabled) {
+	intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+}
+const client = new Client({
+	intents,
+});
 
 const commands = [askCommand.data, bertcaseCommand.data, streamCommand.data, gameCommand.data, progressCommand.data, wellnessCommand.data];
 attachGameReactionClient(client);
@@ -48,10 +58,14 @@ client.on('interactionCreate', async interaction => {
 	recordActivity(interaction.guildId ?? 'dm', interaction.user.id, interaction.commandName, subcommand);
 });
 
+client.on(Events.MessageCreate, ingestDiscordMessage);
+client.on(Events.MessageDelete, message => {
+	void redactConversationMessage(message.id, message.channelId);
+});
+
 const discordToken = process.env.DISCORD_BOT_TOKEN ?? process.env.DISCORD_TOKEN;
 if (!discordToken) {
 	throw new Error('DISCORD_BOT_TOKEN or DISCORD_TOKEN environment variable not set');
 }
 
 client.login(discordToken);
-

@@ -10,6 +10,7 @@ import prism from "prism-media";
 import { transcribeAudio } from "./whisper";
 import { detectVehicleNoise } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
+import { ingestConversationMessage } from "./conversation-graph-client";
 
 const activeConnections = new Map<string, VoiceConnection>();
 const activeUsers = new Set<string>();
@@ -49,6 +50,15 @@ function subscribeToSpeaker(receiver: VoiceReceiver, userId: string, textChannel
     const wav = pcmToWav(Buffer.concat(chunks));
     const [transcriptResult, vehicleResult] = await Promise.allSettled([transcribeAudio(wav), detectVehicleNoise(wav)]);
     if (transcriptResult.status === "fulfilled" && transcriptResult.value.trim()) {
+      void ingestConversationMessage({
+        id: `voice:${textChannel.guild.id}:${userId}:${Date.now()}`,
+        guildId: textChannel.guild.id,
+        channelId: textChannel.id,
+        authorId: userId,
+        content: transcriptResult.value,
+        timestamp: Date.now(),
+        source: "voice",
+      });
       await textChannel.send(`Whisper transcript <@${userId}>: ${transcriptResult.value}`);
     } else if (transcriptResult.status === "rejected") {
       console.error("Whisper transcription failed:", transcriptResult.reason);

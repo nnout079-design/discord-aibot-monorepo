@@ -32,10 +32,13 @@ RUN python3 -m venv /opt/llm-venv \
  && /opt/llm-venv/bin/pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
 COPY services/mental-health/requirements.txt /tmp/mh-req.txt
 COPY services/audio-events/requirements.txt /tmp/ae-req.txt
-RUN /opt/llm-venv/bin/pip install --no-cache-dir -r /tmp/mh-req.txt -r /tmp/ae-req.txt
+COPY services/conversation-graph/requirements.txt /tmp/cg-req.txt
+RUN /opt/llm-venv/bin/pip install --no-cache-dir \
+    -r /tmp/mh-req.txt -r /tmp/ae-req.txt -r /tmp/cg-req.txt
 
 COPY services/mental-health /app/services/mental-health
 COPY services/audio-events /app/services/audio-events
+COPY services/conversation-graph /app/services/conversation-graph
 COPY --from=bots /build /app/bots
 COPY deploy/matrix/run.mjs /app/run.mjs
 

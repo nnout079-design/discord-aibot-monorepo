@@ -17,6 +17,7 @@ import { sendPushbulletNote } from "../notifications/pushbullet";
 import { detectVehicleNoise } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
 import { getLlmStatus, isServiceHealthy, startLlmAwareness } from "./llm-awareness";
+import { ingestConversationMessage } from "./conversation-graph-client";
 
 export interface VideoFrame {
   guildId: string;
@@ -113,6 +114,15 @@ export function startCompanionServer(): void {
     try {
       const telemetry = await fetchStarCitizenTelemetry(guildId, channelId);
       const reaction = evaluateGameRules(updateGameState(telemetry));
+      void ingestConversationMessage({
+        id: `telemetry:${guildId}:${channelId}:${telemetry.observedAt}`,
+        guildId,
+        channelId,
+        authorId: "game-observer",
+        content: `${telemetry.game}: ${telemetry.event} ${telemetry.analysis ?? ""}`.trim(),
+        timestamp: Date.parse(telemetry.observedAt),
+        source: "game",
+      });
       if (reaction && discordClient) {
         const channel = await discordClient.channels.fetch(reaction.channelId);
         if (channel?.isTextBased()) await (channel as TextChannel).send(reaction.content);
@@ -232,6 +242,15 @@ export function startCompanionServer(): void {
       return;
     }
     const reaction = evaluateGameRules(updateGameState(telemetry));
+    void ingestConversationMessage({
+      id: `frame:${guildId}:${channelId}:${latestFrame.capturedAt}`,
+      guildId,
+      channelId,
+      authorId: "game-observer",
+      content: `${telemetry.game}: ${telemetry.event} ${telemetry.analysis ?? ""}`.trim(),
+      timestamp: Date.parse(telemetry.observedAt),
+      source: "game",
+    });
     const evidence = recordDiagnostic({
       guildId,
       channelId,

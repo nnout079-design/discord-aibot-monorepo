@@ -3,6 +3,7 @@ import { normalizeTelemetry, updateGameState } from "../gaming/game-state";
 import { evaluateGameRules } from "../gaming/rules";
 import { sendPushbulletNote } from "../notifications/pushbullet";
 import { VehicleDetectionResult } from "./audio-events-client";
+import { ingestConversationMessage } from "./conversation-graph-client";
 
 let discordClient: Client | undefined;
 
@@ -58,6 +59,15 @@ export async function handleVehicleDetection(input: VehicleCallbackInput): Promi
   if (!telemetry) return null;
 
   const reaction = evaluateGameRules(updateGameState(telemetry));
+  void ingestConversationMessage({
+    id: `audio:${input.guildId}:${input.channelId}:${Date.now()}`,
+    guildId: input.guildId,
+    channelId: input.channelId,
+    authorId: input.userId ?? "audio-observer",
+    content: `${topLabel}: ${input.result.detections.map(detection => detection.label).join(", ")}`,
+    timestamp: Date.now(),
+    source: "audio",
+  });
   await sendWebhook(input);
   if (/siren|emergency|police|ambulance|fire engine/i.test(topLabel)) {
     await sendPushbulletNote(

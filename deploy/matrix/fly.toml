@@ -41,6 +41,9 @@ primary_region = 'iad'
   # LLM machine sets run in-container on loopback
   MENTAL_HEALTH_URL = 'http://127.0.0.1:8000'
   AUDIO_EVENTS_URL = 'http://127.0.0.1:8100'
+  CONVERSATION_GRAPH_URL = 'http://127.0.0.1:8200'
+  # Empty by default: explicitly configure public text channels before collecting messages.
+  CONVERSATION_GRAPH_CHANNEL_IDS = ''
 
   # per-set resource profile consumed by soundproof's llm-awareness module
   LLM_MH_CPUS = '4'
