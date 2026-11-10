@@ -22,6 +22,9 @@ if (conversationMemoryEnabled) {
 const client = new Client({
 	intents,
 });
+client.on(Events.Error, error => {
+	console.error('Discord client error; companion HTTP endpoints remain available:', error);
+});
 
 const commands = [askCommand.data, bertcaseCommand.data, streamCommand.data, gameCommand.data, progressCommand.data, wellnessCommand.data];
 attachGameReactionClient(client);
