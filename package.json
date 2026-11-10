@@ -1,5 +1,21 @@
 {
-  "dependencies": {
-    "@anthropic-ai/sdk": "^0.124.0"
+  "name": "discord-aibot-monorepo",
+  "version": "1.0.0",
+  "description": "Monorepo for Discord bots and services",
+  "private": true,
+  "workspaces": [
+    "soundproof",
+    "airhornbot",
+    "discord-aibot",
+    "lkeff-listen",
+    "lastfm-client",
+    "lastfm-companion"
+  ],
+  "devDependencies": {
+    "@types/node": "^20.5.0",
+    "eslint": "^10.10.0",
+    "prettier": "^3.3.3",
+    "typescript": "^5.2.2",
+    "typescript-eslint": "^8.16.0"
   }
 }

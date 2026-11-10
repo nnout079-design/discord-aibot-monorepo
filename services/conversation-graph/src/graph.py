@@ -8,9 +8,15 @@ from typing import Optional
 
 REPLY_W, MENTION_W, SEMANTIC_W, CONTINUITY_W, TEMPORAL_W = 0.25, 0.20, 0.35, 0.10, 0.10
 ASSIGN_THRESHOLD = 0.45
-DRIFT_THRESHOLD = 0.7
 HALF_LIFE_S = 300.0
 CONVERSATION_TTL_S = 1800.0
+
+TOPIC_TERMS = {
+    "air": {"aircraft", "helicopter", "jet", "drone", "airspace", "flight", "pilot", "escort"},
+    "ground": {"ground", "infantry", "tank", "vehicle", "objective", "push", "defend"},
+    "logistics": {"ammo", "resupply", "repair", "fuel", "inventory", "equipment"},
+    "social": {"joke", "lol", "haha", "thanks", "sorry", "welcome"},
+}
 
 
 @dataclass
@@ -25,9 +31,10 @@ class Message:
     mentions: list = field(default_factory=list)
     thread_id: Optional[str] = None
     privacy: str = "public_channel"
-    source: str = "text"
     deleted: bool = False
     conversation_id: Optional[int] = None
+    source: str = "text"
+    topic_domain: str = "general"
 
 
 @dataclass
@@ -41,7 +48,8 @@ class Conversation:
     children: dict = field(default_factory=dict)      # msg_id -> [child msg_ids]
     recent_speakers: list = field(default_factory=list)
     last_activity: float = 0.0
-    parent_id: Optional[int] = None
+    thread_id: Optional[str] = None
+    topic_domain: str = "general"
 
     @property
     def activity(self) -> float:
@@ -56,24 +64,21 @@ def _jaccard(a: set, b: set) -> float:
     return len(a & b) / len(a | b) if a and b else 0.0
 
 
+def classify_topic_domain(text: str) -> str:
+    tokens = set(re.findall(r"[a-z0-9']+", text.lower()))
+    scores = {
+        domain: len(tokens & terms)
+        for domain, terms in TOPIC_TERMS.items()
+    }
+    best_domain = max(scores, key=scores.get)
+    return best_domain if scores[best_domain] else "general"
+
+
 class Graph:
     def __init__(self):
         self.conversations: dict[int, Conversation] = {}
         self.messages: dict[str, Message] = {}
         self._next_id = 1
-
-    def prune(self, now: Optional[float] = None) -> int:
-        cutoff = (time.time() if now is None else now) - CONVERSATION_TTL_S
-        expired = [
-            conversation_id
-            for conversation_id, conversation in self.conversations.items()
-            if conversation.last_activity < cutoff
-        ]
-        for conversation_id in expired:
-            conversation = self.conversations.pop(conversation_id)
-            for message_id in conversation.messages:
-                self.messages.pop(message_id, None)
-        return len(expired)
 
     # ---- scoring ----
     def _reply_aff(self, m: Message, c: Conversation) -> float:
@@ -103,13 +108,27 @@ class Graph:
         )
 
     # ---- ingest ----
-    def ingest(self, m: Message, acl_visible: bool = True) -> int:
-        if not acl_visible:
-            return -1
+    def ingest(self, m: Message) -> int:
+        existing = self.messages.get(m.id)
+        if existing:
+            if (existing.guild_id, existing.channel_id) != (m.guild_id, m.channel_id):
+                raise ValueError("message id already exists in another channel")
+            return existing.conversation_id or -1
+        if m.topic_domain == "general":
+            m.topic_domain = classify_topic_domain(m.content)
         candidates = [
             c for c in self.conversations.values()
-            if c.guild_id == m.guild_id and (c.channel_id == m.channel_id or m.thread_id)
-            and time.time() - c.last_activity < 1800
+            if c.guild_id == m.guild_id
+            and c.channel_id == m.channel_id
+            and c.thread_id == m.thread_id
+            and time.time() - c.last_activity < CONVERSATION_TTL_S
+            and (
+                (m.reply_to is not None and m.reply_to in c.messages)
+                or
+                m.topic_domain == "general"
+                or c.topic_domain == "general"
+                or c.topic_domain == m.topic_domain
+            )
         ]
         # explicit reply/thread anchors first
         best, best_score = None, 0.0
@@ -122,12 +141,10 @@ class Graph:
                 best, best_score = c, s
         if best is None or best_score < ASSIGN_THRESHOLD:
             best = Conversation(id=self._next_id, guild_id=m.guild_id,
-                                channel_id=m.channel_id, last_activity=m.ts)
+                                channel_id=m.channel_id, thread_id=m.thread_id,
+                                topic_domain=m.topic_domain, last_activity=m.ts)
             self.conversations[best.id] = best
             self._next_id += 1
-        elif best_score < DRIFT_THRESHOLD and m.reply_to is None:
-            # topic drift: mark lineage on the parent conversation
-            best.parent_id = best.parent_id or None
         m.conversation_id = best.id
         best.messages.append(m.id)
         best.children.setdefault(m.id, [])
@@ -152,8 +169,18 @@ class Graph:
     def resolve(self, conv_id: int, can_read=lambda m: True) -> dict:
         c = self.conversations.get(conv_id)
         if not c:
-            return {"conversation_id": conv_id, "messages": [], "crossed_private_boundary": False}
-        roots = [mid for mid in c.messages if self.messages[mid].reply_to not in c.messages]
+            return {
+                "conversation_id": conv_id,
+                "topic_domain": "general",
+                "messages": [],
+                "crossed_private_boundary": False,
+            }
+        roots = [
+            mid
+            for mid in c.messages
+            if self.messages[mid].reply_to not in c.messages
+            or self.messages[self.messages[mid].reply_to].deleted
+        ]
         out, crossed = [], False
         for root in roots:
             stack = [root]
@@ -168,7 +195,8 @@ class Graph:
                 out.append(m)
                 for ch in sorted(c.children.get(mid, []), key=lambda x: self.messages[x].ts):
                     stack.append(ch)
-        return {"conversation_id": conv_id, "crossed_private_boundary": crossed,
+        out.sort(key=lambda message: (message.ts, message.id))
+        return {"conversation_id": conv_id, "topic_domain": c.topic_domain, "crossed_private_boundary": crossed,
                 "participants": sorted(c.participants, key=c.participants.get, reverse=True),
                 "messages": out}
 
@@ -190,6 +218,52 @@ class Graph:
         n = 0
         for m in self.messages.values():
             if m.guild_id == guild_id and m.author_id == user_id:
-                m.content, m.deleted = "", True
+                m.content, m.deleted, m.mentions = "", True, []
                 n += 1
+        for conversation in self.conversations.values():
+            if conversation.guild_id == guild_id:
+                conversation.participants.pop(user_id, None)
+                conversation.recent_speakers = [
+                    speaker for speaker in conversation.recent_speakers if speaker != user_id
+                ]
+                conversation.topic_words = set().union(
+                    *(
+                        _tokens(self.messages[item_id].content)
+                        for item_id in conversation.messages
+                        if not self.messages[item_id].deleted
+                    )
+                )
+        for message in self.messages.values():
+            if message.guild_id == guild_id:
+                message.mentions = [mentioned_id for mentioned_id in message.mentions if mentioned_id != user_id]
         return n
+
+    def redact_message(self, message_id: str) -> bool:
+        message = self.messages.get(message_id)
+        if not message:
+            return False
+        message.content = ""
+        message.deleted = True
+        conversation = self.conversations.get(message.conversation_id or -1)
+        if conversation:
+            conversation.topic_words = set().union(
+                *(
+                    _tokens(self.messages[item_id].content)
+                    for item_id in conversation.messages
+                    if not self.messages[item_id].deleted
+                )
+            )
+        return True
+
+    def prune(self, now: Optional[float] = None) -> int:
+        cutoff = (time.time() if now is None else now) - CONVERSATION_TTL_S
+        expired = [
+            conversation_id
+            for conversation_id, conversation in self.conversations.items()
+            if conversation.last_activity < cutoff
+        ]
+        for conversation_id in expired:
+            conversation = self.conversations.pop(conversation_id)
+            for message_id in conversation.messages:
+                self.messages.pop(message_id, None)
+        return len(expired)

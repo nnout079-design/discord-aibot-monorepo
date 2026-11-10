@@ -8,14 +8,13 @@ test("recordActivity + getProgress + getLeaderboard work with file backend", asy
   const { recordActivity, getProgress, getLeaderboard } = require("./tracker");
 
   recordActivity("g1", "u1", "listen", "track share");
-  recordActivity("g1", "u1", "lastfm", "another track");
+  recordActivity("g1", "u1", "listen", "another track");
 
   await new Promise((resolve) => setTimeout(resolve, 300));
 
   const progress = await getProgress("g1", "u1");
   assert.equal(progress.xp, 10);
-  assert.equal(progress.totals.listen, 1);
-  assert.equal(progress.totals.lastfm, 1);
+  assert.equal(progress.totals.listen, 2);
 
   const board = await getLeaderboard("g1");
   assert.equal(board[0].userId, "u1");

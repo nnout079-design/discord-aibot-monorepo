@@ -1,5 +1,5 @@
-import { CountdownTimer, SongInfo } from './countdown';
-import { MIDISequencer, MIDIPattern, PATTERNS } from '../midi/sequencer';
+import { CountdownTimer, SongInfo } from "./countdown";
+import { MIDISequencer, PATTERNS } from "../midi/sequencer";
 
 export interface SyncConfig {
   countdownDuration: number;
@@ -13,11 +13,13 @@ export class SyncManager {
   private config: SyncConfig;
   private isInitialized: boolean = false;
 
-  constructor(config: SyncConfig = {
-    countdownDuration: 10,
-    patternName: 'intro',
-    autoStart: true,
-  }) {
+  constructor(
+    config: SyncConfig = {
+      countdownDuration: 10,
+      patternName: "intro",
+      autoStart: true,
+    }
+  ) {
     this.config = config;
     this.countdown = new CountdownTimer(config.countdownDuration);
     this.sequencer = new MIDISequencer(120);
@@ -27,7 +29,7 @@ export class SyncManager {
   private setupCallbacks(): void {
     this.countdown.setCallbacks({
       onComplete: () => {
-        console.log('Countdown complete - triggering MIDI sequence');
+        console.log("Countdown complete - triggering MIDI sequence");
         this.triggerMIDI();
       },
       onSongChange: (song: SongInfo) => {
@@ -45,13 +47,13 @@ export class SyncManager {
         // MIDI clock tick
       },
       onStart: () => {
-        console.log('MIDI Sequencer started');
+        console.log("MIDI Sequencer started");
       },
       onStop: () => {
-        console.log('MIDI Sequencer stopped');
+        console.log("MIDI Sequencer stopped");
       },
       onPatternComplete: () => {
-        console.log('MIDI Pattern complete');
+        console.log("MIDI Pattern complete");
       },
     });
   }
@@ -64,7 +66,7 @@ export class SyncManager {
     this.sequencer.loadPattern(pattern);
 
     this.isInitialized = true;
-    console.log('Sync Manager initialized');
+    console.log("Sync Manager initialized");
   }
 
   startSync(songStartTime: number, currentSong: SongInfo): void {
@@ -72,18 +74,18 @@ export class SyncManager {
       this.initialize();
     }
 
-    console.log('Starting sync for song:', currentSong.name);
+    console.log("Starting sync for song:", currentSong.name);
     this.countdown.start(songStartTime, currentSong);
   }
 
   stopSync(): void {
     this.countdown.stop();
     this.sequencer.stop();
-    console.log('Sync stopped');
+    console.log("Sync stopped");
   }
 
   private triggerMIDI(): void {
-    console.log('Triggering MIDI pattern:', this.config.patternName);
+    console.log("Triggering MIDI pattern:", this.config.patternName);
     this.sequencer.start();
   }
 

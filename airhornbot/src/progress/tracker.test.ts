@@ -19,15 +19,14 @@ test("recordActivity + getProgress stores xp, totals and activities", async () =
 
   recordActivity("g1", "u1", "airhorn", "loud noise");
   recordActivity("g1", "u1", "bertcase", "masked query");
-  recordActivity("g1", "u1", "listen", "track share");
+  recordActivity("g1", "u1", "airhorn", "again");
 
   await new Promise((resolve) => setTimeout(resolve, 300));
 
   const progress = await getProgress("g1", "u1");
-  assert.equal(progress.xp, 13);
-  assert.equal(progress.totals.airhorn, 1);
+  assert.equal(progress.xp, 11);
+  assert.equal(progress.totals.airhorn, 2);
   assert.equal(progress.totals.bertcase, 1);
-  assert.equal(progress.totals.listen, 1);
   assert.equal(progress.activities.length, 3);
 });
 
@@ -37,13 +36,13 @@ test("getLeaderboard ranks users by xp", async () => {
   const { recordActivity, getLeaderboard } = require("./tracker");
 
   recordActivity("g2", "alice", "airhorn");
-  recordActivity("g2", "alice", "listen");
+  recordActivity("g2", "alice", "airhorn");
   recordActivity("g2", "bob", "bertcase");
 
   await new Promise((resolve) => setTimeout(resolve, 300));
 
   const board = await getLeaderboard("g2");
   assert.equal(board[0].userId, "alice");
-  assert.equal(board[0].xp, 8);
+  assert.equal(board[0].xp, 6);
   assert.equal(board[1].userId, "bob");
 });

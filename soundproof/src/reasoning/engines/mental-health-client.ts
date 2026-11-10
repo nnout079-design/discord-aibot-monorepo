@@ -193,7 +193,7 @@ export class MentalHealthClient {
 
     if (result.crisis) {
       lines.push(
-        `**Crisis risk:** ${result.crisis.label} (${(result.crisis.confidence * 100).toFixed(1)}%) — severity: ${result.crisis.severity}`,
+        `**Crisis risk:** ${result.crisis.label} (${(result.crisis.confidence * 100).toFixed(1)}%) — severity: ${result.crisis.severity}`
       );
     }
 

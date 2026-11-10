@@ -10,4 +10,17 @@ __pycache__/
 *.py[cod]
 /nul
 
+# Python virtual environments and cache
+**/.venv/
+**/__pycache__/
+*.pyc
+
+# IDE/runtime artifacts
+*.code-workspace
+edge-privacy-report.txt
+**/data/progress.json
+
 separate sandbox box.txt
+
+# Workspaces: keep only the root lockfile.
+*/package-lock.json

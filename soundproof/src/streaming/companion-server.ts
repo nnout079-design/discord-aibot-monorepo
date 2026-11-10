@@ -5,11 +5,19 @@ import { detectGameFromText } from "../gaming/epic";
 import { normalizeTelemetry, updateGameState } from "../gaming/game-state";
 import { evaluateGameRules } from "../gaming/rules";
 import { fetchStarCitizenTelemetry } from "../gaming/star-citizen";
-import { analyzeDeath, getDiagnosticSummary, hashObservation, recordDiagnostic, recordDiagnosticFeedback, requestReaInvestigation } from "../gaming/diagnostics";
+import {
+  analyzeDeath,
+  getDiagnosticSummary,
+  hashObservation,
+  recordDiagnostic,
+  recordDiagnosticFeedback,
+  requestReaInvestigation,
+} from "../gaming/diagnostics";
 import { sendPushbulletNote } from "../notifications/pushbullet";
 import { detectVehicleNoise } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
 import { getLlmStatus, isServiceHealthy, startLlmAwareness } from "./llm-awareness";
+import { ingestConversationMessage } from "./conversation-graph-client";
 
 export interface VideoFrame {
   guildId: string;
@@ -106,6 +114,15 @@ export function startCompanionServer(): void {
     try {
       const telemetry = await fetchStarCitizenTelemetry(guildId, channelId);
       const reaction = evaluateGameRules(updateGameState(telemetry));
+      void ingestConversationMessage({
+        id: `telemetry:${guildId}:${channelId}:${telemetry.observedAt}`,
+        guildId,
+        channelId,
+        authorId: "game-observer",
+        content: `${telemetry.game}: ${telemetry.event} ${telemetry.analysis ?? ""}`.trim(),
+        timestamp: Date.parse(telemetry.observedAt),
+        source: "game",
+      });
       if (reaction && discordClient) {
         const channel = await discordClient.channels.fetch(reaction.channelId);
         if (channel?.isTextBased()) await (channel as TextChannel).send(reaction.content);
@@ -140,23 +157,58 @@ export function startCompanionServer(): void {
         const client = new OpenAI({ apiKey });
         const result = await client.chat.completions.create({
           model: "gpt-4o-mini",
-          messages: [{
-            role: "user",
-            content: [
-              { type: "text", text: "Briefly describe only visible gameplay or safety-relevant details in this Discord gaming frame, explicitly naming visible drones, UAVs, aircraft, NPC enemies, or AI-controlled hostile units when present. State uncertainty; do not infer hidden game state." },
-              { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imageBase64}` } }
-            ]
-          }],
-          max_tokens: 160
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "Briefly describe only visible gameplay or safety-relevant details in this Discord gaming frame, explicitly naming visible drones, UAVs, aircraft, NPC enemies, AI-controlled hostile units, and baiting/decoy/ambush setups when present. State uncertainty; do not infer hidden game state.",
+                },
+                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
+              ],
+            },
+          ],
+          max_tokens: 160,
         });
         latestFrame.analysis = result.choices[0]?.message.content ?? "";
-        recordDiagnostic({ guildId, channelId, game: requestedGame, source: "frame", stage: "vision", outcome: latestFrame.analysis ? "ok" : "degraded", latencyMs: Date.now() - startedAt, contentHash, detail: latestFrame.analysis ? "Frame description produced" : "Vision returned no description" });
+        recordDiagnostic({
+          guildId,
+          channelId,
+          game: requestedGame,
+          source: "frame",
+          stage: "vision",
+          outcome: latestFrame.analysis ? "ok" : "degraded",
+          latencyMs: Date.now() - startedAt,
+          contentHash,
+          detail: latestFrame.analysis ? "Frame description produced" : "Vision returned no description",
+        });
       } catch (error) {
         console.error("OpenAI frame analysis failed:", error);
-        recordDiagnostic({ guildId, channelId, game: requestedGame, source: "frame", stage: "vision", outcome: "failed", latencyMs: Date.now() - startedAt, contentHash, detail: error instanceof Error ? error.message : "Vision analysis failed" });
+        recordDiagnostic({
+          guildId,
+          channelId,
+          game: requestedGame,
+          source: "frame",
+          stage: "vision",
+          outcome: "failed",
+          latencyMs: Date.now() - startedAt,
+          contentHash,
+          detail: error instanceof Error ? error.message : "Vision analysis failed",
+        });
       }
     } else {
-      recordDiagnostic({ guildId, channelId, game: requestedGame, source: "frame", stage: "vision", outcome: "skipped", latencyMs: 0, contentHash, detail: "OPENAI_API_KEY is not configured" });
+      recordDiagnostic({
+        guildId,
+        channelId,
+        game: requestedGame,
+        source: "frame",
+        stage: "vision",
+        outcome: "skipped",
+        latencyMs: 0,
+        contentHash,
+        detail: "OPENAI_API_KEY is not configured",
+      });
     }
     const detectedText = latestFrame.analysis ?? "";
     const game = requestedGame === "unknown" ? detectGameFromText(detectedText) : requestedGame;
@@ -166,40 +218,119 @@ export function startCompanionServer(): void {
       game,
       phase: (request.body as { phase?: "lobby" | "match" | "victory" | "defeat" }).phase,
       event: (request.body as { event?: string }).event ?? detectedText,
-      analysis: detectedText
+      analysis: detectedText,
     });
     if (!telemetry) {
-      const evidence = recordDiagnostic({ guildId, channelId, game, source: "frame", stage: "telemetry", outcome: "failed", latencyMs: Date.now() - startedAt, contentHash, detail: "Missing or empty game/event after normalization" });
-      response.status(202).json({ accepted: true, capturedAt: latestFrame.capturedAt, rule: null, evidenceId: evidence.id, diagnostic: "telemetry-not-produced" });
+      const evidence = recordDiagnostic({
+        guildId,
+        channelId,
+        game,
+        source: "frame",
+        stage: "telemetry",
+        outcome: "failed",
+        latencyMs: Date.now() - startedAt,
+        contentHash,
+        detail: "Missing or empty game/event after normalization",
+      });
+      response.status(202).json({
+        accepted: true,
+        capturedAt: latestFrame.capturedAt,
+        rule: null,
+        evidenceId: evidence.id,
+        diagnostic: "telemetry-not-produced",
+      });
       return;
     }
     const reaction = evaluateGameRules(updateGameState(telemetry));
-    const evidence = recordDiagnostic({ guildId, channelId, game: telemetry.game, source: "frame", stage: "rules", outcome: reaction ? "ok" : "degraded", latencyMs: Date.now() - startedAt, event: telemetry.event, ruleId: reaction?.ruleId, contentHash, detail: reaction ? "Rule matched" : "No rule matched or rule was on cooldown" });
+    void ingestConversationMessage({
+      id: `frame:${guildId}:${channelId}:${latestFrame.capturedAt}`,
+      guildId,
+      channelId,
+      authorId: "game-observer",
+      content: `${telemetry.game}: ${telemetry.event} ${telemetry.analysis ?? ""}`.trim(),
+      timestamp: Date.parse(telemetry.observedAt),
+      source: "game",
+    });
+    const evidence = recordDiagnostic({
+      guildId,
+      channelId,
+      game: telemetry.game,
+      source: "frame",
+      stage: "rules",
+      outcome: reaction ? "ok" : "degraded",
+      latencyMs: Date.now() - startedAt,
+      event: telemetry.event,
+      ruleId: reaction?.ruleId,
+      contentHash,
+      detail: reaction ? "Rule matched" : "No rule matched or rule was on cooldown",
+    });
     if (reaction && discordClient) {
       try {
         const channel = await discordClient.channels.fetch(reaction.channelId);
         if (channel?.isTextBased()) await (channel as TextChannel).send(reaction.content);
-        else recordDiagnostic({ guildId, channelId, game: telemetry.game, source: "frame", stage: "discord", outcome: "failed", event: telemetry.event, ruleId: reaction.ruleId, detail: "Destination is not a text channel" });
+        else
+          recordDiagnostic({
+            guildId,
+            channelId,
+            game: telemetry.game,
+            source: "frame",
+            stage: "discord",
+            outcome: "failed",
+            event: telemetry.event,
+            ruleId: reaction.ruleId,
+            detail: "Destination is not a text channel",
+          });
       } catch (error) {
-        recordDiagnostic({ guildId, channelId, game: telemetry.game, source: "frame", stage: "discord", outcome: "failed", event: telemetry.event, ruleId: reaction.ruleId, detail: error instanceof Error ? error.message : "Discord send failed" });
+        recordDiagnostic({
+          guildId,
+          channelId,
+          game: telemetry.game,
+          source: "frame",
+          stage: "discord",
+          outcome: "failed",
+          event: telemetry.event,
+          ruleId: reaction.ruleId,
+          detail: error instanceof Error ? error.message : "Discord send failed",
+        });
       }
     }
-    const postmortem = /died|death|defeat|eliminated|wasted|busted|killed|downed|game over/i.test(`${telemetry.event} ${telemetry.analysis ?? ""}`)
+    const postmortem = /died|death|defeat|eliminated|wasted|busted|killed|downed|game over/i.test(
+      `${telemetry.event} ${telemetry.analysis ?? ""}`
+    )
       ? analyzeDeath(guildId, evidence.id)
       : undefined;
     const notification = postmortem?.detected
-      ? await sendPushbulletNote({
-        title: `${telemetry.game}: death postmortem`,
-        body: [`Likely cause: ${postmortem.cause}`, `Cycle risk: ${postmortem.cycleRisk}`, ...postmortem.preparation].join("\n")
-      }, `death:${guildId}:${postmortem.cause}`)
+      ? await sendPushbulletNote(
+          {
+            title: `${telemetry.game}: death postmortem`,
+            body: [
+              `Likely cause: ${postmortem.cause}`,
+              `Cycle risk: ${postmortem.cycleRisk}`,
+              ...postmortem.preparation,
+            ].join("\n"),
+          },
+          `death:${guildId}:${postmortem.cause}`
+        )
       : undefined;
     const threatNotification = reaction?.ruleId.startsWith("threat-")
-      ? await sendPushbulletNote({
-        title: `${telemetry.game}: threat detected`,
-        body: `${reaction.content}\nEvidence: ${(telemetry.analysis ?? telemetry.event).slice(0, 400)}`
-      }, `threat:${guildId}:${reaction.ruleId}`, 300_000)
+      ? await sendPushbulletNote(
+          {
+            title: `${telemetry.game}: threat detected`,
+            body: `${reaction.content}\nEvidence: ${(telemetry.analysis ?? telemetry.event).slice(0, 400)}`,
+          },
+          `threat:${guildId}:${reaction.ruleId}`,
+          300_000
+        )
       : undefined;
-    response.status(202).json({ accepted: true, capturedAt: latestFrame.capturedAt, rule: reaction?.ruleId ?? null, evidenceId: evidence.id, ...(postmortem ? { postmortem } : {}), ...(notification ? { notification: notification.status } : {}), ...(threatNotification ? { threatNotification: threatNotification.status } : {}) });
+    response.status(202).json({
+      accepted: true,
+      capturedAt: latestFrame.capturedAt,
+      rule: reaction?.ruleId ?? null,
+      evidenceId: evidence.id,
+      ...(postmortem ? { postmortem } : {}),
+      ...(notification ? { notification: notification.status } : {}),
+      ...(threatNotification ? { threatNotification: threatNotification.status } : {}),
+    });
   });
 
   app.post("/stream/audio", async (request: Request, response: Response) => {
@@ -225,7 +356,17 @@ export function startCompanionServer(): void {
     try {
       const result = await detectVehicleNoise(Buffer.from(audioBase64, "base64"));
       if (!result) {
-        const evidence = recordDiagnostic({ guildId, channelId, game: game ?? "unknown", source: "audio", stage: "audio", outcome: "skipped", latencyMs: Date.now() - startedAt, contentHash, detail: "Audio-events service is not configured" });
+        const evidence = recordDiagnostic({
+          guildId,
+          channelId,
+          game: game ?? "unknown",
+          source: "audio",
+          stage: "audio",
+          outcome: "skipped",
+          latencyMs: Date.now() - startedAt,
+          contentHash,
+          detail: "Audio-events service is not configured",
+        });
         response.status(503).json({ error: "audio-events service is not configured", evidenceId: evidence.id });
         return;
       }
@@ -234,20 +375,43 @@ export function startCompanionServer(): void {
         channelId,
         game,
         source: "capture",
-        result
+        result,
       });
-      const evidence = recordDiagnostic({ guildId, channelId, game: game ?? "unknown", source: "audio", stage: "audio", outcome: result.detections.length ? "ok" : "degraded", latencyMs: Date.now() - startedAt, event: result.topLabel ?? "no-detection", ruleId: ruleId ?? undefined, confidence: result.detections[0]?.score, contentHash, detail: result.detections.length ? "Audio classification completed" : "No audio event exceeded the threshold" });
+      const evidence = recordDiagnostic({
+        guildId,
+        channelId,
+        game: game ?? "unknown",
+        source: "audio",
+        stage: "audio",
+        outcome: result.detections.length ? "ok" : "degraded",
+        latencyMs: Date.now() - startedAt,
+        event: result.topLabel ?? "no-detection",
+        ruleId: ruleId ?? undefined,
+        confidence: result.detections[0]?.score,
+        contentHash,
+        detail: result.detections.length ? "Audio classification completed" : "No audio event exceeded the threshold",
+      });
       response.status(202).json({
         accepted: true,
         isVehicle: result.isVehicle,
         topLabel: result.topLabel,
         detections: result.detections,
         rule: ruleId,
-        evidenceId: evidence.id
+        evidenceId: evidence.id,
       });
     } catch (error) {
       console.error("Vehicle noise detection failed:", error);
-      const evidence = recordDiagnostic({ guildId, channelId, game: game ?? "unknown", source: "audio", stage: "audio", outcome: "failed", latencyMs: Date.now() - startedAt, contentHash, detail: error instanceof Error ? error.message : "Audio analysis failed" });
+      const evidence = recordDiagnostic({
+        guildId,
+        channelId,
+        game: game ?? "unknown",
+        source: "audio",
+        stage: "audio",
+        outcome: "failed",
+        latencyMs: Date.now() - startedAt,
+        contentHash,
+        detail: error instanceof Error ? error.message : "Audio analysis failed",
+      });
       response.status(502).json({ error: "audio-events service unavailable", evidenceId: evidence.id });
     }
   });
@@ -272,7 +436,12 @@ export function startCompanionServer(): void {
       response.status(401).json({ error: "unauthorized" });
       return;
     }
-    const { evidenceId, correct, expectedEvent, note } = request.body as { evidenceId?: string; correct?: boolean; expectedEvent?: string; note?: string };
+    const { evidenceId, correct, expectedEvent, note } = request.body as {
+      evidenceId?: string;
+      correct?: boolean;
+      expectedEvent?: string;
+      note?: string;
+    };
     if (!evidenceId || typeof correct !== "boolean") {
       response.status(400).json({ error: "evidenceId and correct are required" });
       return;

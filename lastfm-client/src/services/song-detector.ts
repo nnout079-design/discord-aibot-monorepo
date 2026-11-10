@@ -1,5 +1,5 @@
-import { LastFmApi } from '../lastfm/api';
-import { SongInfo } from './countdown';
+import { LastFmApi } from "../lastfm/api";
+import { SongInfo } from "./countdown";
 
 export interface DetectionResult {
   hasSong: boolean;
@@ -36,7 +36,7 @@ export class SongDetector {
   async detectSong(): Promise<DetectionResult> {
     try {
       const tracks = await this.lastfm.getRecentTracks(this.username, 1);
-      
+
       if (!tracks || tracks.length === 0) {
         return {
           hasSong: false,
@@ -47,7 +47,7 @@ export class SongDetector {
       const track = tracks[0];
 
       // Check if the track is currently playing (@attr nowplaying="true")
-      const isNowPlaying = track['@attr']?.nowplaying === 'true';
+      const isNowPlaying = track["@attr"]?.nowplaying === "true";
 
       if (!isNowPlaying) {
         if (this.lastSong && this.callbacks.onSongEnded) {
@@ -62,17 +62,16 @@ export class SongDetector {
 
       const songInfo: SongInfo = {
         name: track.name,
-        artist: track.artist?.['#text'] || 'Unknown',
-        album: track.album?.['#text'] || 'Unknown',
+        artist: track.artist?.["#text"] || "Unknown",
+        album: track.album?.["#text"] || "Unknown",
         duration: 0, // Last.fm recent tracks doesn't provide duration
         position: 0, // Last.fm doesn't provide position for nowplaying
-        imageUrl: track.image?.find((img: any) => img.size === 'large')?.['#text'],
+        imageUrl: track.image?.find((img: any) => img.size === "large")?.["#text"],
       };
 
       // Check if this is a new song
-      const isNewSong = !this.lastSong ||
-        this.lastSong.name !== songInfo.name ||
-        this.lastSong.artist !== songInfo.artist;
+      const isNewSong =
+        !this.lastSong || this.lastSong.name !== songInfo.name || this.lastSong.artist !== songInfo.artist;
 
       if (isNewSong) {
         this.lastSong = songInfo;
@@ -90,7 +89,7 @@ export class SongDetector {
         timestamp: Date.now(),
       };
     } catch (error) {
-      console.error('Song detection error:', error);
+      console.error("Song detection error:", error);
       if (this.callbacks.onError) {
         this.callbacks.onError(error as Error);
       }

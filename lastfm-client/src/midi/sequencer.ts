@@ -14,7 +14,7 @@ export interface MIDIPattern {
 }
 
 export interface MIDIEvent {
-  type: 'noteOn' | 'noteOff' | 'clock' | 'start' | 'stop' | 'continue';
+  type: "noteOn" | "noteOff" | "clock" | "start" | "stop" | "continue";
   data: number[];
   timestamp: number;
 }
@@ -64,7 +64,7 @@ export class MIDISequencer {
     }
 
     // Start MIDI clock (24 PPQ - pulses per quarter note)
-    const clockInterval = (60000 / this.tempo) / 24;
+    const clockInterval = 60000 / this.tempo / 24;
     this.clockInterval = setInterval(() => {
       this.sendClock();
     }, clockInterval);
@@ -98,7 +98,7 @@ export class MIDISequencer {
       this.callbacks.onStart();
     }
 
-    const clockInterval = (60000 / this.tempo) / 24;
+    const clockInterval = 60000 / this.tempo / 24;
     this.clockInterval = setInterval(() => {
       this.sendClock();
     }, clockInterval);
@@ -216,7 +216,7 @@ export class MIDISequencer {
 // Pre-defined patterns for different song sections
 export const PATTERNS: Record<string, MIDIPattern> = {
   intro: {
-    name: 'Intro',
+    name: "Intro",
     tempo: 120,
     loop: false,
     notes: [
@@ -226,7 +226,7 @@ export const PATTERNS: Record<string, MIDIPattern> = {
     ],
   },
   build: {
-    name: 'Build',
+    name: "Build",
     tempo: 120,
     loop: true,
     notes: [
@@ -237,7 +237,7 @@ export const PATTERNS: Record<string, MIDIPattern> = {
     ],
   },
   drop: {
-    name: 'Drop',
+    name: "Drop",
     tempo: 128,
     loop: true,
     notes: [
