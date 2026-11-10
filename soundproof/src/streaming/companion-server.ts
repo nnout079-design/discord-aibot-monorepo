@@ -21,6 +21,7 @@ import { getLlmStatus, isServiceHealthy, startLlmAwareness } from "./llm-awarene
 import { ingestConversationMessage } from "./conversation-graph-client";
 import { getFriendFoeStatus } from "../gaming/friend-foe";
 import { getVoiceTranscriptionStatus } from "./voice-transcriber";
+import { getWorldState, recordAudioObservations, recordVisualObservations } from "../gaming/world-model";
 
 export interface VideoFrame {
   guildId: string;
@@ -230,6 +231,14 @@ export function startCompanionServer(): void {
     }
     const detectedText = latestFrame.analysis ?? "";
     const game = requestedGame === "unknown" ? detectGameFromText(detectedText) : requestedGame;
+    if (detectedText) {
+      recordVisualObservations({
+        guildId,
+        channelId,
+        game,
+        description: detectedText,
+      });
+    }
     const telemetry = normalizeTelemetry({
       guildId,
       channelId,
@@ -398,6 +407,13 @@ export function startCompanionServer(): void {
         response.status(503).json({ error: "audio-events service is not configured", evidenceId: evidence.id });
         return;
       }
+      recordAudioObservations({
+        guildId,
+        channelId,
+        game: game ?? "unknown",
+        detections: result.detections,
+        threshold: result.threshold,
+      });
       const ruleId = await handleVehicleDetection({
         guildId,
         channelId,
@@ -517,6 +533,20 @@ export function startCompanionServer(): void {
       return;
     }
     response.json(getDiagnosticSummary(guildId, Number(request.query.limit ?? 25)));
+  });
+
+  app.get("/stream/world-state", (request: Request, response: Response) => {
+    const expectedToken = process.env.STREAM_INGEST_TOKEN;
+    if (!expectedToken || request.header("x-stream-token") !== expectedToken) {
+      response.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    const guildId = String(request.query.guildId ?? "");
+    if (!guildId) {
+      response.status(400).json({ error: "guildId is required" });
+      return;
+    }
+    response.json({ guildId, ...getWorldState(guildId) });
   });
 
   app.post("/stream/feedback", (request: Request, response: Response) => {

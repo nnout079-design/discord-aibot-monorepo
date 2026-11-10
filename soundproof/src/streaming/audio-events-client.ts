@@ -26,12 +26,12 @@ export function audioEventsEnabled(): boolean {
   return Boolean(process.env.AUDIO_EVENTS_URL);
 }
 
-export async function detectVehicleNoise(audio: Buffer): Promise<VehicleDetectionResult | null> {
+export async function classifyAudioEvents(audio: Buffer): Promise<VehicleDetectionResult | null> {
   const baseUrl = process.env.AUDIO_EVENTS_URL;
   if (!baseUrl) return null;
 
   const threshold = process.env.VEHICLE_NOISE_THRESHOLD;
-  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/vehicle`, {
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/classify`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -53,4 +53,8 @@ export async function detectVehicleNoise(audio: Buffer): Promise<VehicleDetectio
     topLabel: raw.top_label,
     threshold: raw.threshold,
   };
+}
+
+export async function detectVehicleNoise(audio: Buffer): Promise<VehicleDetectionResult | null> {
+  return classifyAudioEvents(audio);
 }

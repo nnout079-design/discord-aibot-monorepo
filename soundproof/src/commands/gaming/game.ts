@@ -19,6 +19,7 @@ import { isCoworker } from "../../security/coworkers";
 import { ingestConversationMessage } from "../../streaming/conversation-graph-client";
 import { getFriendFoeStatus } from "../../gaming/friend-foe";
 import { speakInVoiceChannel } from "../../streaming/voice-output";
+import { getWorldState } from "../../gaming/world-model";
 
 export const data = new SlashCommandBuilder()
   .setName("game")
@@ -208,7 +209,9 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
     try {
       const brief = await getSituationBrief(interaction.guildId);
       const cueText = brief.cues.map((cue) => `${cue.source} cue: ${cue.event}.`).join(" ");
-      await speakInVoiceChannel(voiceChannel, `${cueText} ${brief.guidance}`);
+      const world = getWorldState(interaction.guildId);
+      const worldText = world.advisories.join(" ");
+      await speakInVoiceChannel(voiceChannel, `${cueText} ${worldText} ${brief.guidance} ${world.caveat}`);
       await interaction.editReply(
         "Spoke the current situation brief in your voice channel. It is advisory and based only on recent cues."
       );
@@ -268,6 +271,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       return;
     }
     const brief = await getSituationBrief(interaction.guildId);
+    const world = getWorldState(interaction.guildId);
     const cues = brief.cues.map((cue) => {
       const confidence = cue.confidence === undefined ? "" : `, ${(cue.confidence * 100).toFixed(0)}% confidence`;
       const event = cue.event.replace(/@/g, "@\u200b");
@@ -277,7 +281,20 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
       content: [
         `**Recent cues (up to 8, last 10 minutes; ${brief.advisor} advisor)**`,
         ...(cues.length ? cues : ["No current cues."]),
+        ...(world.observations.length
+          ? [
+              "**Current world observations (confidence decays with age)**",
+              ...world.observations.slice(0, 5).map((observation) => {
+                const corroboration = observation.corroboratedBy.length
+                  ? `; also reported by ${observation.corroboratedBy.join(", ")}`
+                  : "";
+                return `• ${observation.kind}: ${observation.label} (${observation.source}, ${(observation.confidence * observation.freshness * 100).toFixed(0)}% freshness-adjusted confidence, ${observation.ageSeconds}s ago${corroboration})`;
+              }),
+              ...world.advisories,
+            ]
+          : ["No recent visual, audio, or voice contacts in the short-lived world model."]),
         brief.guidance,
+        world.caveat,
       ]
         .join("\n")
         .slice(0, 2000),

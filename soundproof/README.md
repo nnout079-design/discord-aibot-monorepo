@@ -12,6 +12,7 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 - **Drone / AI threat detection** — vision and audio rules surface drones, UAVs, enemy NPCs, and autonomous threats.
 - **Friend/foe contact cues** — consented Discord voice uses Whisper to capture explicit friendly/hostile callouts; aircraft-like acoustic detections stay unidentified until a player identifies them. `/game friend-foe` shows unverified cues for five minutes.
 - **Multimodal situation brief** — `/game brief` fuses recent Whisper, audio, vision, and game-telemetry diagnostics; `/game speak` optionally reads the brief aloud on demand.
+- **Short-lived world model** — combines visible categories, AudioSet events, and explicit squad callouts with source, rough confidence, age, expiry, and corroborating sources. It never infers hidden state or allegiance from sound, and only emits verification-oriented advice.
 - **Emergency vehicle alerts** — police, ambulance, fire-engine, and aircraft detections trigger Discord messages and optional Pushbullet pushes.
 - **Pushbullet integration** — `PUSHBULLET_API_TOKEN` enables operator pushes for deaths, threats, and air-support tasking.
 
@@ -39,6 +40,7 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 - `POST /stream/frame` — ingest a frame (JSON + `x-stream-token`).
 - `POST /stream/audio` — ingest a base64 audio clip.
 - `GET /stream/friend-foe/status?guildId=...` — fetch short-lived contact cues (`x-stream-token` required).
+- `GET /stream/world-state?guildId=...` — fetch current, confidence-decaying observations and advisory suggestions (`x-stream-token` required).
 - `POST /stream/driving/state` — submit vehicle position, speed, heading, nearby vehicles/obstacles, and optional track waypoints (JSON + `x-stream-token`).
 - `GET /stream/driving/status?guildId=...` — fetch the active goal and fresh telemetry (`x-stream-token` required).
 - `GET /health` — service health.
@@ -99,7 +101,7 @@ See `.env.example`. Key vars:
 
 ## Notes
 
-Diagnostic and air-wing state are process-local, so history resets when the Fly machine restarts.
+Diagnostic, air-wing, and world-model state are process-local, so history resets when the Fly machine restarts. Visual observations expire after one minute, audio observations after 90 seconds, voice callouts after five minutes, and telemetry observations after 30 seconds. Confidence scores are rough model/callout indicators, not calibrated probabilities; independent source agreement is surfaced, not treated as proof.
 Driving goals expire after 30 minutes and vehicle telemetry after 30 seconds; both are process-local. A game-specific plugin/mod/replay adapter must provide state. This is an intent/telemetry foundation, not a planner or driver AI; voice transcripts do not automatically set goals. No game-input automation is included.
 
 ## Docker and Fly.io

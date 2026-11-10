@@ -8,11 +8,12 @@ import {
 import { VoiceBasedChannel, TextChannel } from "discord.js";
 import prism from "prism-media";
 import { transcribeAudio } from "./whisper";
-import { detectVehicleNoise } from "./audio-events-client";
+import { classifyAudioEvents } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
 import { ingestConversationMessage } from "./conversation-graph-client";
 import { recordVoiceContactCallouts } from "../gaming/friend-foe";
 import { recordDiagnostic } from "../gaming/diagnostics";
+import { recordAudioObservations, recordWorldObservation } from "../gaming/world-model";
 
 const activeConnections = new Map<string, VoiceConnection>();
 const activeUsers = new Set<string>();
@@ -91,7 +92,7 @@ function subscribeToSpeaker(
     if (chunks.length === 0) return;
     const wav = pcmToWav(Buffer.concat(chunks));
     const startedAt = Date.now();
-    const [transcriptResult, vehicleResult] = await Promise.allSettled([transcribeAudio(wav), detectVehicleNoise(wav)]);
+    const [transcriptResult, vehicleResult] = await Promise.allSettled([transcribeAudio(wav), classifyAudioEvents(wav)]);
     if (transcriptResult.status === "fulfilled" && transcriptResult.value.text.trim()) {
       const { text, language, confidence } = transcriptResult.value;
       const reports = recordVoiceContactCallouts({
@@ -100,6 +101,18 @@ function subscribeToSpeaker(
         speakerId: userId,
         transcript: text,
       });
+      for (const report of reports) {
+        recordWorldObservation({
+          guildId: report.guildId,
+          channelId: report.channelId,
+          game: "unknown",
+          source: "voice",
+          kind: "contact-callout",
+          label: report.target,
+          confidence: confidence ?? 0.55,
+          affiliation: report.affiliation,
+        });
+      }
       void ingestConversationMessage({
         id: `voice:${voiceChannel.guild.id}:${userId}:${Date.now()}`,
         guildId: voiceChannel.guild.id,
@@ -154,6 +167,15 @@ function subscribeToSpeaker(
         outcome: "degraded",
         latencyMs: Date.now() - startedAt,
         detail: "Whisper returned an empty transcript.",
+      });
+    }
+    if (vehicleResult.status === "fulfilled" && vehicleResult.value) {
+      recordAudioObservations({
+        guildId: voiceChannel.guild.id,
+        channelId: voiceChannel.id,
+        game: "unknown",
+        detections: vehicleResult.value.detections,
+        threshold: vehicleResult.value.threshold,
       });
     }
     if (vehicleResult.status === "fulfilled" && vehicleResult.value?.isVehicle) {
