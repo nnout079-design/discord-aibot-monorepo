@@ -76,6 +76,10 @@ export function startCompanionServer(): void {
     response.json({
       ok: true,
       latestFrameAt: latestFrame?.capturedAt ?? null,
+      discord: {
+        configured: Boolean(process.env.DISCORD_BOT_TOKEN ?? process.env.DISCORD_TOKEN),
+        connected: discordClient?.isReady() ?? false,
+      },
       voiceTranscription: getVoiceTranscriptionStatus(),
       llm: {
         configured: sets.filter((s) => s.configured).length,

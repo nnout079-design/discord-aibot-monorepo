@@ -68,7 +68,9 @@ if (conversationMemoryEnabled) {
 
 const discordToken = process.env.DISCORD_BOT_TOKEN ?? process.env.DISCORD_TOKEN;
 if (!discordToken) {
-	throw new Error('DISCORD_BOT_TOKEN or DISCORD_TOKEN environment variable not set');
+	console.error('DISCORD_BOT_TOKEN or DISCORD_TOKEN is not configured; Discord bot features are unavailable.');
+} else {
+	void client.login(discordToken).catch(error => {
+		console.error('Discord login failed; bot features are unavailable while companion HTTP endpoints remain active:', error);
+	});
 }
-
-client.login(discordToken);
