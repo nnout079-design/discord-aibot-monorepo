@@ -10,6 +10,7 @@ REPLY_W, MENTION_W, SEMANTIC_W, CONTINUITY_W, TEMPORAL_W = 0.25, 0.20, 0.35, 0.1
 ASSIGN_THRESHOLD = 0.45
 DRIFT_THRESHOLD = 0.7
 HALF_LIFE_S = 300.0
+CONVERSATION_TTL_S = 1800.0
 
 
 @dataclass
@@ -24,6 +25,7 @@ class Message:
     mentions: list = field(default_factory=list)
     thread_id: Optional[str] = None
     privacy: str = "public_channel"
+    source: str = "text"
     deleted: bool = False
     conversation_id: Optional[int] = None
 
@@ -59,6 +61,19 @@ class Graph:
         self.conversations: dict[int, Conversation] = {}
         self.messages: dict[str, Message] = {}
         self._next_id = 1
+
+    def prune(self, now: Optional[float] = None) -> int:
+        cutoff = (time.time() if now is None else now) - CONVERSATION_TTL_S
+        expired = [
+            conversation_id
+            for conversation_id, conversation in self.conversations.items()
+            if conversation.last_activity < cutoff
+        ]
+        for conversation_id in expired:
+            conversation = self.conversations.pop(conversation_id)
+            for message_id in conversation.messages:
+                self.messages.pop(message_id, None)
+        return len(expired)
 
     # ---- scoring ----
     def _reply_aff(self, m: Message, c: Conversation) -> float:

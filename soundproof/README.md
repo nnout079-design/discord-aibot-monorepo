@@ -28,6 +28,8 @@ Gaming/streaming companion Discord bot. Ingests audio and video frames from a ca
 
 - `POST /stream/frame` — ingest a frame (JSON + `x-stream-token`).
 - `POST /stream/audio` — ingest a base64 audio clip.
+
+Conversation memory uses voice transcripts and audio/game observations only; it does not subscribe to Discord text messages. `/stream start` is coworker-restricted and displays a reminder to inform voice participants and obtain consent. Conversation graph memory is in-memory and expires after 30 minutes. Discord bots cannot receive participant camera video directly; a trusted capture client is needed for video frames. Set `CONVERSATION_GRAPH_TOKEN` on both services and optionally restrict channels with `CONVERSATION_GRAPH_CHANNEL_IDS`.
 - `GET /health` — service health.
 - `GET /stream/postmortem?guildId=...` — fetch the latest postmortem.
 

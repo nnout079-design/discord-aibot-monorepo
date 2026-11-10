@@ -26,7 +26,9 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
     }
     startVoiceTranscription(voiceChannel, interaction.channel as TextChannel);
     await interaction.reply(
-      "Voice transcription started. Companion video clients can POST authenticated frames to `/stream/frame`."
+      `Voice transcription and media-only conversation memory started for **${voiceChannel.name}**. ` +
+        "Use this only after informing everyone in voice and getting their consent. No text-channel messages are ingested. " +
+        "An external capture client is required for video frames."
     );
     return;
   }

@@ -10,6 +10,9 @@ primary_region = 'iad'
   PORT = '3000'
   MENTAL_HEALTH_URL = 'https://discord-mental-health-service.fly.dev'
   AUDIO_EVENTS_URL = 'https://discord-audio-events-service.fly.dev'
+  CONVERSATION_GRAPH_URL = 'https://discord-conversation-graph.fly.dev'
+  CONVERSATION_GRAPH_SOURCES = 'voice,game,audio'
+  CONVERSATION_GRAPH_CHANNEL_IDS = ''
 
 [http_service]
   internal_port = 3000

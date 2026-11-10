@@ -10,6 +10,7 @@ import prism from "prism-media";
 import { transcribeAudio } from "./whisper";
 import { detectVehicleNoise } from "./audio-events-client";
 import { handleVehicleDetection } from "./vehicle-callback";
+import { ingestConversationMessage } from "./conversation-graph-client";
 
 const activeConnections = new Map<string, VoiceConnection>();
 const activeUsers = new Set<string>();
@@ -32,7 +33,7 @@ function pcmToWav(pcm: Buffer, sampleRate = 48000, channels = 2): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
-function subscribeToSpeaker(receiver: VoiceReceiver, userId: string, textChannel: TextChannel): void {
+function subscribeToSpeaker(receiver: VoiceReceiver, userId: string, voiceChannel: VoiceBasedChannel, textChannel: TextChannel): void {
   if (activeUsers.has(userId)) return;
   activeUsers.add(userId);
 
@@ -49,6 +50,15 @@ function subscribeToSpeaker(receiver: VoiceReceiver, userId: string, textChannel
     const wav = pcmToWav(Buffer.concat(chunks));
     const [transcriptResult, vehicleResult] = await Promise.allSettled([transcribeAudio(wav), detectVehicleNoise(wav)]);
     if (transcriptResult.status === "fulfilled" && transcriptResult.value.trim()) {
+      void ingestConversationMessage({
+        id: `voice:${voiceChannel.guild.id}:${userId}:${Date.now()}`,
+        guildId: voiceChannel.guild.id,
+        channelId: voiceChannel.id,
+        authorId: userId,
+        content: transcriptResult.value,
+        timestamp: Date.now(),
+        source: "voice",
+      });
       await textChannel.send(`Whisper transcript <@${userId}>: ${transcriptResult.value}`);
     } else if (transcriptResult.status === "rejected") {
       console.error("Whisper transcription failed:", transcriptResult.reason);
@@ -57,6 +67,7 @@ function subscribeToSpeaker(receiver: VoiceReceiver, userId: string, textChannel
       await handleVehicleDetection({
         guildId: textChannel.guild.id,
         channelId: textChannel.id,
+        graphChannelId: voiceChannel.id,
         source: "voice",
         userId,
         result: vehicleResult.value,
@@ -74,7 +85,7 @@ export function startVoiceTranscription(channel: VoiceBasedChannel, textChannel:
     adapterCreator: channel.guild.voiceAdapterCreator,
   });
   activeConnections.set(channel.guild.id, connection);
-  connection.receiver.speaking.on("start", (userId) => subscribeToSpeaker(connection.receiver, userId, textChannel));
+  connection.receiver.speaking.on("start", (userId) => subscribeToSpeaker(connection.receiver, userId, channel, textChannel));
 }
 
 export function stopVoiceTranscription(guildId: string): void {
