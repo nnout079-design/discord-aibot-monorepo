@@ -28,6 +28,7 @@ ENV PROGRESS_DATA_PATH=/app/data/progress.json
 WORKDIR /app
 
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/soundproof/node_modules ./soundproof/node_modules
 COPY --from=build --chown=node:node /app/soundproof/package.json ./soundproof/package.json
 COPY --from=build --chown=node:node /app/soundproof/dist ./soundproof/dist
 COPY --from=build --chown=node:node /app/soundproof/migrations ./soundproof/migrations

@@ -1,8 +1,8 @@
-app = 'soundproof-bot'
-primary_region = 'ams'
+app = 'discord-soundproof-bot'
+primary_region = 'iad'
 
 [build]
-  dockerfile = 'Dockerfile'
+  dockerfile = '../soundproof/Dockerfile'
 
 [env]
   NODE_ENV = 'production'
@@ -30,11 +30,7 @@ primary_region = 'ams'
 [[http_service.checks]]
   interval = '30s'
   timeout = '5s'
-  grace_period = '30s'
+  grace_period = '60s'
   method = 'GET'
   path = '/health'
   protocol = 'http'
-
-[[mounts]]
-  source = 'soundproof_data'
-  destination = '/app/data'
