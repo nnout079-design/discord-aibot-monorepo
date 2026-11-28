@@ -54,7 +54,6 @@ function subscribeToSpeaker(
   const chunks: Buffer[] = [];
   let totalBytes = 0;
   let finished = false;
-  let maxClipTimer: NodeJS.Timeout;
   const cleanup = (): boolean => {
     if (finished) return false;
     finished = true;
@@ -62,7 +61,7 @@ function subscribeToSpeaker(
     activeUsers.delete(userId);
     return true;
   };
-  maxClipTimer = setTimeout(() => {
+  const maxClipTimer = setTimeout(() => {
     opusStream.destroy();
     decoder.end();
   }, MAX_TRANSCRIPTION_CLIP_MS);

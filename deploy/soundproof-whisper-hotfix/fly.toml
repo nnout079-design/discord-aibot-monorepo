@@ -1,0 +1,5 @@
+app = 'soundproof-whisper'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
