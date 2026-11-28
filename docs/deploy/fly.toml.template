@@ -1,0 +1,65 @@
+# Fly.io Configuration Template for Discord Bots
+# Copy this to your repo root as: fly.toml
+# Customize: app name, primary region, environment variables
+
+app = "your-bot-name"
+primary_region = "iad"  # iad=Northern Virginia, lhr=London, cdg=Paris, syd=Sydney
+
+[build]
+builder = "heroku"  # Auto-detects Node.js
+
+[[services]]
+protocol = "tcp"
+internal_port = 3000
+processes = ["app"]
+
+  [[services.ports]]
+  port = 80
+  handlers = ["http"]
+  force_https = true
+
+  [[services.ports]]
+  port = 443
+  handlers = ["tls", "http"]
+
+[env]
+NODE_ENV = "production"
+PORT = "3000"
+
+# === DISCORD BOT SETTINGS ===
+# DISCORD_TOKEN (set via flyctl secrets set)
+
+# === DATABASE (if using) ===
+# DATABASE_URL (set via flyctl secrets set)
+
+# === OPTIONAL: REDIS ===
+# REDIS_URL (set via flyctl secrets set)
+
+# === OPTIONAL: CLAUDE API (for hybrid reasoning) ===
+# CLAUDE_API_KEY (set via flyctl secrets set)
+
+# === SCALING ===
+[processes]
+app = "npm start"
+
+# VM sizing
+[resources]
+cpu_kind = "shared"
+cpus = 1
+memory_mb = 512
+
+# Health checks
+[[services.tcp_checks]]
+grace_period = "30s"
+interval = "30s"
+timeout = "5s"
+
+# Metrics
+[[metrics]]
+port = 9090
+handlers = ["http"]
+path = "/metrics"
+
+# Logging
+[logs]
+disabled = false

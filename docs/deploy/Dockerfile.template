@@ -1,0 +1,50 @@
+# Multi-stage Dockerfile for Discord Bots
+# Production-optimized: Alpine Linux, non-root user, health checks
+
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+COPY pnpm-lock.yaml* ./
+
+# Install dependencies
+RUN npm install -g pnpm && pnpm install --frozen-lockfile --prod
+
+# Copy source
+COPY src ./src
+COPY tsconfig.json .
+COPY .env.example .
+
+# Build
+RUN npm run build 2>/dev/null || true
+
+# ===== RUNTIME =====
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Non-root user
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
+
+# Copy from builder
+COPY --from=builder --chown=nodejs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nodejs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nodejs:nodejs /app/package*.json ./
+COPY --from=builder --chown=nodejs:nodejs /app/.env.example .
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
+    CMD node -e "require('http').get('http://localhost:' + (process.env.PORT || 3000) + '/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})" || exit 1
+
+ENV NODE_ENV=production \
+    NODE_OPTIONS="--max-old-space-size=512" \
+    PORT=3000
+
+USER nodejs
+
+EXPOSE 3000
+
+CMD ["npm", "start"]

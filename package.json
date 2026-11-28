@@ -9,7 +9,9 @@
     "discord-aibot",
     "lkeff-listen",
     "lastfm-client",
-    "lastfm-companion"
+    "lastfm-companion",
+    "hub",
+    "lounge-bank-scanner"
   ],
   "devDependencies": {
     "@types/node": "^20.5.0",
