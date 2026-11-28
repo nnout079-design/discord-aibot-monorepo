@@ -1,11 +1,11 @@
 /**
  * Content scanner for the moderation bot.
  *
- * Tiers, escalation handled in index.ts:
+ * Tiers, escalation handled in index.ts (strict):
  *   CRITICAL - sexual/minor references  -> delete + 1h timeout + alert
- *   HIGH     - slurs, "gay" as insult   -> delete + warn; 2nd -> 10m timeout
- *   MEDIUM   - profanity and bypasses   -> delete + warn; 3rd -> 10m timeout
- *   LOW      - soliciting/begging, mod disrespect -> flag only
+ *   HIGH     - slurs, "gay" as insult   -> delete + 10m timeout immediately
+ *   MEDIUM   - profanity and bypasses   -> delete + warn; 2nd -> 10m timeout
+ *   LOW      - soliciting/begging, mod disrespect -> delete + warn; 3rd -> 10m timeout
  */
 
 export type OffenceTier = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';

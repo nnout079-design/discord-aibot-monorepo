@@ -8,11 +8,11 @@
  * re-scans the quote the game bot posts, and holds the invoker
  * responsible for what it surfaces.
  *
- * Escalation:
+ * Escalation (strict):
  *   CRITICAL -> delete + 1h timeout + alert
- *   HIGH     -> delete + warn; 2nd offence -> 10m timeout
- *   MEDIUM   -> delete + warn; 3rd warn -> 10m timeout
- *   LOW      -> flag to mod channel only
+ *   HIGH     -> delete + 10m timeout on first offence
+ *   MEDIUM   -> delete + warn; 2nd offence -> 10m timeout
+ *   LOW      -> delete + warn; 3rd offence -> 10m timeout
  *
  * Requires the Message Content privileged intent in the dev portal.
  * Bot needs: Manage Messages, Moderate Members, Send Messages.
@@ -38,11 +38,24 @@ dotenv.config();
 const SOCIALIZE_BOT_ID = process.env.SOCIALIZE_BOT_ID ?? '';
 
 const QUOTE_WINDOW_MS = 20_000;
-const HIGH_WARN_TIMEOUT_AT = 2;
-const MEDIUM_WARN_TIMEOUT_AT = 3;
+const HIGH_WARN_TIMEOUT_AT = 1;
+const MEDIUM_WARN_TIMEOUT_AT = 2;
+const LOW_WARN_TIMEOUT_AT = 3;
 const HIGH_TIMEOUT_MS = 10 * 60_000;
 const MEDIUM_TIMEOUT_MS = 10 * 60_000;
+const LOW_TIMEOUT_MS = 10 * 60_000;
 const CRITICAL_TIMEOUT_MS = 60 * 60_000;
+
+const TIER_LIMITS: Partial<Record<OffenceTier, number>> = {
+  HIGH: HIGH_WARN_TIMEOUT_AT,
+  MEDIUM: MEDIUM_WARN_TIMEOUT_AT,
+  LOW: LOW_WARN_TIMEOUT_AT,
+};
+const TIER_TIMEOUTS: Partial<Record<OffenceTier, number>> = {
+  HIGH: HIGH_TIMEOUT_MS,
+  MEDIUM: MEDIUM_TIMEOUT_MS,
+  LOW: LOW_TIMEOUT_MS,
+};
 
 const client = new Client({
   intents: [
@@ -90,8 +103,6 @@ async function handleOffence(
     `${tier} offence by ${member.id} in #${(message.channel as { name?: string }).name ?? message.channel.id} (${source})`,
   );
 
-  if (tier === 'LOW') return; // flag only
-
   await tryDelete(message);
 
   if (tier === 'CRITICAL') {
@@ -102,8 +113,8 @@ async function handleOffence(
   }
 
   const count = bumpWarn(member.id, tier);
-  const limit = tier === 'HIGH' ? HIGH_WARN_TIMEOUT_AT : MEDIUM_WARN_TIMEOUT_AT;
-  const duration = tier === 'HIGH' ? HIGH_TIMEOUT_MS : MEDIUM_TIMEOUT_MS;
+  const limit = TIER_LIMITS[tier] ?? MEDIUM_WARN_TIMEOUT_AT;
+  const duration = TIER_TIMEOUTS[tier] ?? MEDIUM_TIMEOUT_MS;
 
   const channel = message.channel;
   if (!channel.isSendable()) return;
