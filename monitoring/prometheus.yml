@@ -10,7 +10,7 @@ scrape_configs:
           - 'listen:3000'
           - 'airhornbot:3000'
           - 'discord-aibot:3000'
-          - 'lastfm:3000'
+          - 'lastfm:8080'
     metrics_path: '/metrics'
     scrape_interval: 30s
 

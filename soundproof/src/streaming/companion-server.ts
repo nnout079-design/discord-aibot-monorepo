@@ -96,6 +96,32 @@ export function startCompanionServer(): void {
     });
   });
 
+  app.get("/metrics", (_request: Request, response: Response) => {
+    const sets = getLlmStatus();
+    const mem = process.memoryUsage();
+    const lines = [
+      "# HELP process_uptime_seconds Process uptime in seconds",
+      "# TYPE process_uptime_seconds gauge",
+      `process_uptime_seconds ${process.uptime().toFixed(3)}`,
+      "# HELP nodejs_memory_rss_bytes Resident set size in bytes",
+      "# TYPE nodejs_memory_rss_bytes gauge",
+      `nodejs_memory_rss_bytes ${mem.rss}`,
+      "# HELP nodejs_memory_heap_used_bytes Heap used in bytes",
+      "# TYPE nodejs_memory_heap_used_bytes gauge",
+      `nodejs_memory_heap_used_bytes ${mem.heapUsed}`,
+      "# HELP soundproof_discord_connected Whether the Discord gateway client is ready (1/0)",
+      "# TYPE soundproof_discord_connected gauge",
+      `soundproof_discord_connected ${discordClient?.isReady() ? 1 : 0}`,
+      "# HELP soundproof_llm_set_healthy Health of each configured LLM machine set (1/0)",
+      "# TYPE soundproof_llm_set_healthy gauge",
+      ...sets.map((s) => `soundproof_llm_set_healthy{name="${s.name}"} ${s.healthy ? 1 : 0}`),
+      "# HELP soundproof_llm_set_latency_ms Last health-check latency per LLM set",
+      "# TYPE soundproof_llm_set_latency_ms gauge",
+      ...sets.map((s) => `soundproof_llm_set_latency_ms{name="${s.name}"} ${s.latencyMs ?? 0}`),
+    ];
+    response.type("text/plain; version=0.0.4").send(lines.join("\n") + "\n");
+  });
+
   app.get("/stream/llm-status", (request: Request, response: Response) => {
     const expectedToken = process.env.STREAM_INGEST_TOKEN;
     if (!expectedToken || request.header("x-stream-token") !== expectedToken) {

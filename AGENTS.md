@@ -361,3 +361,51 @@ then `sysctl --system`. On Docker Desktop for Windows these apply to
 the WSL VM (`wsl -d docker-desktop`); on Fly.io the host is managed —
 the equivalent controls are the machine size and swap volumes
 (`fly machine update --swap-size` is not supported; keep RAM budgeted).
+
+# Agent Notes: First-Aid Tooling (diagnostics + REA forensics)
+
+## What changed
+
+- `scripts/first-aid.ps1` — one-shot stack triage. Report mode (default)
+  audits .env Discord tokens against the live API (detects stale gens and
+  doubled-token lines), lists docker health, flags container/.env token
+  drift, verifies LAN-published ports (0.0.0.0), and runs `fly checks list`
+  per deployed app. `-Fix` syncs the valid token into stale .env files and
+  recreates crash-looping containers.
+
+## Recovery circuits used here (runbook)
+
+- TokenInvalid on bots: env is baked at container create — `docker compose
+  -f docker-compose.yml up -d --force-recreate <svc>` (never `restart`).
+- Two compose files: `compose.yaml` (defaulted) vs `docker-compose.yml`
+  (the live stack) — always pass `-f docker-compose.yml`.
+- LAN access for Mac: ports must publish `0.0.0.0` (not `127.0.0.1`) and a
+  Windows firewall inbound rule is required (admin):
+  `netsh advfirewall firewall add rule name="Discord bots LAN" dir=in
+  action=allow protocol=TCP localport=3000-3005,5433,6379,8000,8080,8100,8200,9090,11434,27017`
+- Docker Desktop can silently fail to publish ports (HostConfig set,
+  NetworkSettings.Ports empty). `docker run -p` works when compose
+  publishes stall; socat forwarder sidecars on `discord-aibot-monorepo_database-network`
+  bridge it (pgfwd:5433, redisfwd:6379, mongofwd:27017). Proper fix:
+  restart Docker Desktop, then `up -d`.
+- Local Windows Postgres owns 0.0.0.0:5432 — container postgres maps to
+  5433 to avoid the clash.
+- IPv6-only binds (aiohttp `[::]`) fail Fly TCP checks — set `HOST=0.0.0.0`.
+- Discord tokens: resetting in the dev portal kills ALL generations; the
+  live session only survives until the process restarts. Treat `.env`
+  DISCORD_TOKEN as source of truth; first-aid script verifies via
+  /users/@me (200 vs 401).
+
+## REA forensics (MCP server `rea`)
+
+Use when a bot/service crashes with no useful logs (native crash, hung
+process, suspect binary dep):
+
+- `capture_process_scenario` — snapshot a running/crashing process.
+- `gdb_console` / `gdb_session_status`, `close_gdb_session` — debug a
+  crashing native binary (e.g. whisper/ffmpeg deps in soundproof).
+- Frida tools (`frida_session_status`, `close_frida_session`) — live-hook a
+  node process.
+- `correlate_static_and_runtime` — tie a crash back to a known binary.
+- `capture_electron_scenario` / `capture_web_scenario` — for any future
+  desktop/dashboard UI.

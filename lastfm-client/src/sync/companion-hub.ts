@@ -150,6 +150,26 @@ export class CompanionHub {
       res.end("ok");
       return;
     }
+    if (pathname === "/metrics") {
+      const mem = process.memoryUsage();
+      const lines = [
+        "# HELP process_uptime_seconds Process uptime in seconds",
+        "# TYPE process_uptime_seconds gauge",
+        `process_uptime_seconds ${process.uptime().toFixed(3)}`,
+        "# HELP nodejs_memory_rss_bytes Resident set size in bytes",
+        "# TYPE nodejs_memory_rss_bytes gauge",
+        `nodejs_memory_rss_bytes ${mem.rss}`,
+        "# HELP lastfm_companion_clients Connected SSE companions",
+        "# TYPE lastfm_companion_clients gauge",
+        `lastfm_companion_clients ${this.clients.size}`,
+        "# HELP lastfm_companion_armed Whether a song entry is armed (1/0)",
+        "# TYPE lastfm_companion_armed gauge",
+        `lastfm_companion_armed ${this.armed ? 1 : 0}`,
+      ];
+      res.writeHead(200, { "content-type": "text/plain; version=0.0.4" });
+      res.end(lines.join("\n") + "\n");
+      return;
+    }
     if (pathname === "/sync/time") {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ now: Date.now() }));

@@ -18,7 +18,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"
+      - "0.0.0.0:25433:5432"
     restart: unless-stopped
     logging: *app-logging
     security_opt:
@@ -44,7 +44,7 @@ services:
     container_name: discord-redis-cache
     command: redis-server --requirepass ${REDIS_PASSWORD:-redis_secure_password}
     ports:
-      - "127.0.0.1:6379:6379"
+      - "0.0.0.0:26379:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -76,7 +76,7 @@ services:
     volumes:
       - mongo_data:/data/db
     ports:
-      - "127.0.0.1:27017:27017"
+      - "0.0.0.0:37017:27017"
     restart: unless-stopped
     logging: *app-logging
     security_opt:
@@ -107,7 +107,7 @@ services:
     container_name: soundproof-bot
     build: ./soundproof
     ports:
-      - "127.0.0.1:3001:3000"
+      - "0.0.0.0:3001:3000"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
@@ -156,7 +156,7 @@ services:
     container_name: listen-bot
     build: ./lkeff-listen
     ports:
-      - "127.0.0.1:3002:3000"
+      - "0.0.0.0:3002:3000"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
@@ -200,7 +200,7 @@ services:
     container_name: airhornbot
     build: ./airhornbot
     ports:
-      - "127.0.0.1:3003:3000"
+      - "0.0.0.0:3003:3000"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
@@ -244,7 +244,7 @@ services:
     container_name: discord-aibot
     build: ./discord-aibot
     ports:
-      - "127.0.0.1:3004:3000"
+      - "0.0.0.0:3004:3000"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
@@ -291,8 +291,8 @@ services:
     env_file:
       - ./lastfm-companion/.env
     ports:
-      - "127.0.0.1:3005:3000"
-      - "127.0.0.1:8080:8080"
+      - "0.0.0.0:3005:3000"
+      - "0.0.0.0:8080:8080"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
@@ -375,7 +375,7 @@ services:
     container_name: mental-health-service
     build: ./services/mental-health
     ports:
-      - "127.0.0.1:8000:8000"
+      - "0.0.0.0:8000:8000"
     environment:
       - HF_HOME=/app/.cache/huggingface
       - HF_HUB_DISABLE_SYMLINKS=1
@@ -418,7 +418,7 @@ services:
     container_name: audio-events-service
     build: ./services/audio-events
     ports:
-      - "127.0.0.1:8100:8100"
+      - "0.0.0.0:8100:8100"
     environment:
       - HF_HOME=/app/.cache/huggingface
       - HF_HUB_DISABLE_SYMLINKS=1
@@ -457,7 +457,7 @@ services:
     image: prom/prometheus:latest
     container_name: discord-prometheus
     ports:
-      - "127.0.0.1:9090:9090"
+      - "0.0.0.0:9090:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -486,7 +486,7 @@ services:
     image: grafana/grafana:latest
     container_name: discord-grafana
     ports:
-      - "127.0.0.1:3000:3000"
+      - "0.0.0.0:3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
       - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
@@ -517,7 +517,7 @@ services:
     container_name: conversation-graph-service
     build: ./services/conversation-graph
     ports:
-      - "127.0.0.1:8200:8200"
+      - "0.0.0.0:8200:8200"
     environment:
       - PORT=8200
       - STREAM_INGEST_TOKEN=${STREAM_INGEST_TOKEN}
@@ -550,7 +550,7 @@ services:
     image: ollama/ollama:latest
     container_name: discord-ollama
     ports:
-      - "127.0.0.1:11434:11434"
+      - "0.0.0.0:11434:11434"
     environment:
       - OLLAMA_NUM_PARALLEL=1
       - OLLAMA_MAX_LOADED_MODELS=1
