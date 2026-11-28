@@ -11,7 +11,11 @@ const commands = [listenCommand.data, bertcaseCommand.data, progressCommand.data
 client.once(Events.ClientReady, async () => {
 const LOUNGE_GUILD_ID = process.env.LOUNGE_GUILD_ID;
 	console.log('✓ Bot ready');
-	await Promise.all(commands.map(command => client.application?.commands.create(command)));
+	try {
+		await Promise.all(commands.map(command => client.application?.commands.create(command)));
+	} catch (error) {
+		console.error('Global command registration failed:', error);
+	}
 	if (LOUNGE_GUILD_ID) {
 		try {
 			await Promise.all(commands.map(command => client.application?.commands.create(command, LOUNGE_GUILD_ID)));
