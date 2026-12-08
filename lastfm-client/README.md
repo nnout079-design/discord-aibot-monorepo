@@ -40,3 +40,7 @@ npm run format:check
 - `LASTFM_API_KEY`, `LASTFM_API_SECRET`
 - `COMPANION_TOKEN` — for `/sync` and `/control` endpoints.
 - `MENTAL_HEALTH_URL`
+- `OTEL_EXPORTER_OTLP_ENDPOINT` — optional OTLP/HTTP collector base URL; when set,
+  Last.fm API calls emit traces to its `/v1/traces` endpoint.
+- `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` — optional exact OTLP/HTTP traces URL,
+  used instead of the base endpoint.

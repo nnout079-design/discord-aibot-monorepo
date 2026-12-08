@@ -91,7 +91,7 @@ Deploy specific bots with custom features:
 - **Listen**: MCP music bot (port 3002)
 - **Airhornbot**: Audio utility (port 3003)
 - **Discord AI Bot**: AI assistant (port 3004)
-- **Last.fm Client**: Music tracking (port 3005)
+- **Last.fm Client**: Music tracking and companion sync (port 8080)
 
 ### Monitoring Services
 - **Prometheus**: Metrics collection (port 9090)
@@ -141,6 +141,9 @@ Required variables in `.env`:
 # Discord Bot Token (required)
 DISCORD_TOKEN=your_discord_token_here
 
+# Last.fm PC companion auth token (generate with /companion in Discord)
+COMPANION_TOKEN=
+
 # Database Configuration
 POSTGRES_USER=discord
 POSTGRES_PASSWORD=discord_password
@@ -154,6 +157,10 @@ MONGO_PASSWORD=discord_password
 CLAUDE_API_KEY=your_claude_api_key_here
 LASTFM_API_KEY=your_lastfm_api_key_here
 LASTFM_API_SECRET=your_lastfm_api_secret_here
+OPENAI_API_KEY=
+STREAM_INGEST_TOKEN=
+OTEL_EXPORTER_OTLP_ENDPOINT=
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=
 
 # Monitoring
 GRAFANA_PASSWORD=admin

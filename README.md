@@ -17,20 +17,18 @@ A defensive, reliable Discord gaming/streaming companion monorepo. It includes m
 
 ## Quickstart
 
-Requires Node.js 20 and Python 3.11 for the inference services.
+Requires Node.js 20 and Python 3.11 for the inference services. Each Node package
+has its own lockfile, so install and run its scripts from that package directory.
 
 ```bash
-# Install all workspaces and the single root lockfile
+# Example: install and build the Discord AI bot
+cd discord-aibot
 npm ci
-
-# Build, test, lint, and format-check everything
-npm run build --workspaces
-npm run test --workspaces
-npm run lint --workspaces
-npm run format:check --workspaces
+npm run build
 ```
 
-To fix formatting: `npm run format --workspaces`.
+Repeat from the package directory you want to run. Test, lint, and format-check
+scripts are available only in packages that define them.
 
 ## Environment variables
 
@@ -51,7 +49,7 @@ Optional but commonly used:
 
 ## CI/CD
 
-- [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs `build`, `lint`, `test`, and `format:check` for every TypeScript workspace and Python `compileall` for the inference services.
+- [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) installs each TypeScript package from its own lockfile, builds it, and runs its optional lint, test, and format-check scripts. Python inference services are checked with `compileall`.
 - [`.github/workflows/deploy-fly.yml`](./.github/workflows/deploy-fly.yml) deploys to Fly.io only after the CI workflow succeeds on `main`/`master`.
 - Set a `FLY_API_TOKEN` repository secret for automated Fly deploys.
 

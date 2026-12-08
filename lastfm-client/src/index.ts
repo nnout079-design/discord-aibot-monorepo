@@ -1,4 +1,5 @@
-﻿import * as dotenv from 'dotenv';
+import 'dotenv/config';
+import './telemetry';
 import { Client, Events, GatewayIntentBits } from 'discord.js';
 import * as percussionCommand from './commands/percussion';
 import * as lastfmCommand from './commands/lastfm';
@@ -10,11 +11,10 @@ import * as progressCommand from './commands/progress';
 import { recordActivity } from './progress/tracker';
 import { companionHub } from './sync/companion-hub';
 import { companionControl } from './sync/session';
-dotenv.config();
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const commands = [percussionCommand.data, lastfmCommand.data, syncCommand.data, companionCommand.data, wellnessCommand.data, bertcaseCommand.data, progressCommand.data];
 client.once(Events.ClientReady, async () => {
-const LOUNGE_GUILD_ID = process.env.LOUNGE_GUILD_ID;
+  const LOUNGE_GUILD_ID = process.env.LOUNGE_GUILD_ID;
   console.log('✓ Bot ready');
   try {
     await Promise.all(commands.map(command => client.application?.commands.create(command)));
