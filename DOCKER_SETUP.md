@@ -91,7 +91,7 @@ Deploy specific bots with custom features:
 - **Listen**: MCP music bot (port 3002)
 - **Airhornbot**: Audio utility (port 3003)
 - **Discord AI Bot**: AI assistant (port 3004)
-- **Last.fm Client**: Music tracking (port 3005)
+- **Last.fm Client**: Music tracking and companion sync (port 8080)
 
 ### Monitoring Services
 - **Prometheus**: Metrics collection (port 9090)

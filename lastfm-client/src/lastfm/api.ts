@@ -115,7 +115,10 @@ export class LastFmApi {
           return data;
         } catch (error) {
           span.setStatus({ code: SpanStatusCode.ERROR });
-          if (error instanceof Error) span.setAttribute("error.type", error.name);
+          if (error instanceof Error) {
+            span.setAttribute("error.type", error.name);
+            span.recordException(error);
+          }
           throw error;
         } finally {
           span.end();
