@@ -1,5 +1,5 @@
 ﻿import * as dotenv from 'dotenv';
-import { Client, GatewayIntentBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits } from 'discord.js';
 import * as askCommand from './commands/reasoning/ask';
 import * as bertcaseCommand from './commands/bertcase';
 import * as streamCommand from './commands/streaming/stream';
@@ -17,8 +17,8 @@ attachGameReactionClient(client);
 attachVehicleCallbackClient(client);
 startCompanionServer();
 
+client.once(Events.ClientReady, async () => {
 const LOUNGE_GUILD_ID = process.env.LOUNGE_GUILD_ID;
-client.once('ready', async () => {
 	console.log('✓ Bot ready');
 	await Promise.all(commands.map(command => client.application?.commands.create(command)));
 	if (LOUNGE_GUILD_ID) {

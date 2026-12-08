@@ -1,5 +1,5 @@
 ﻿import * as dotenv from 'dotenv';
-import { Client, GatewayIntentBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits } from 'discord.js';
 import * as airhornCommand from './commands/airhorn';
 import * as bertcaseCommand from './commands/bertcase';
 import * as progressCommand from './commands/progress';
@@ -8,8 +8,8 @@ import { recordActivity } from './progress/tracker';
 dotenv.config();
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const commands = [airhornCommand.data, bertcaseCommand.data, progressCommand.data, wellnessCommand.data];
+client.once(Events.ClientReady, async () => {
 const LOUNGE_GUILD_ID = process.env.LOUNGE_GUILD_ID;
-client.once('ready', async () => {
 	console.log('✓ Bot ready');
 	await Promise.all(commands.map(command => client.application?.commands.create(command)));
 	if (LOUNGE_GUILD_ID) {
