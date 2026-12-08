@@ -16,6 +16,9 @@ on:
       - '.github/workflows/deploy-fly.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   detect-changes:
     name: Detect changed apps

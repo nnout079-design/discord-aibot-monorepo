@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 
 export interface LastFmTrack {
   name: string;
@@ -89,17 +90,38 @@ export class LastFmApi {
       url.searchParams.append(key, value);
     });
 
-    const response = await fetch(url.toString());
-    if (!response.ok) {
-      throw new Error(`Last.fm API error: ${response.status} ${response.statusText}`);
-    }
+    return trace.getTracer("lastfm-client").startActiveSpan(
+      "lastfm.api.request",
+      {
+        kind: SpanKind.CLIENT,
+        attributes: {
+          "lastfm.api.method": params.method,
+          "server.address": url.hostname,
+        },
+      },
+      async (span) => {
+        try {
+          const response = await fetch(url.toString());
+          span.setAttribute("http.response.status_code", response.status);
+          if (!response.ok) {
+            throw new Error(`Last.fm API error: ${response.status} ${response.statusText}`);
+          }
 
-    const data = await response.json();
-    if (data.error) {
-      throw new Error(`Last.fm API error: ${data.message}`);
-    }
+          const data = await response.json();
+          if (data.error) {
+            throw new Error(`Last.fm API error: ${data.message}`);
+          }
 
-    return data;
+          return data;
+        } catch (error) {
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          if (error instanceof Error) span.setAttribute("error.type", error.name);
+          throw error;
+        } finally {
+          span.end();
+        }
+      }
+    );
   }
 
   async getTrackInfo(track: string, artist: string): Promise<LastFmTrack> {

@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   typescript:
     name: TypeScript checks (${{ matrix.package }})
@@ -28,21 +31,28 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
 
-      - name: Install workspaces
+      - name: Install dependencies
+        working-directory: ${{ matrix.package }}
         run: npm ci
 
       - name: Build ${{ matrix.package }}
-        run: npm run build -w ${{ matrix.package }}
+        working-directory: ${{ matrix.package }}
+        run: npm run build
 
       - name: Lint ${{ matrix.package }}
-        run: npm run lint -w ${{ matrix.package }}
+        working-directory: ${{ matrix.package }}
+        run: npm run lint --if-present
 
       - name: Test ${{ matrix.package }}
-        run: npm run test -w ${{ matrix.package }}
+        working-directory: ${{ matrix.package }}
+        run: npm run test --if-present
 
       - name: Format-check ${{ matrix.package }}
-        run: npm run format:check -w ${{ matrix.package }}
+        working-directory: ${{ matrix.package }}
+        run: npm run format:check --if-present
 
   python-services:
     name: Python service checks (${{ matrix.service }})

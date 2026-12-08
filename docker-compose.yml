@@ -249,18 +249,18 @@
     image: discord-bot-lastfm-client:latest
     container_name: lastfm-bot
     build: ./lastfm-client
-    env_file:
-      - ./lastfm-companion/.env
     ports:
-      - "127.0.0.1:3005:3000"
       - "127.0.0.1:8080:8080"
     environment:
       - DISCORD_TOKEN=${DISCORD_TOKEN}
+      - COMPANION_TOKEN=${COMPANION_TOKEN}
       - DATABASE_URL=postgresql://${POSTGRES_USER:-discord}:${POSTGRES_PASSWORD:-discord_password}@postgres:5432/${POSTGRES_DB:-discord_bots}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_secure_password}@redis:6379
       - MONGO_URL=mongodb://${MONGO_USER:-discord}:${MONGO_PASSWORD:-discord_password}@mongo:27017/discord_bots?authSource=admin
       - LASTFM_API_KEY=${LASTFM_API_KEY}
       - LASTFM_API_SECRET=${LASTFM_API_SECRET}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
     depends_on:
       postgres:
         condition: service_healthy
