@@ -1,4 +1,4 @@
 redis==5.1.1
-piper-tts==1.2.0
+piper-tts==1.9.3
 pydub==0.25.1
 python-json-logger==2.0.7
