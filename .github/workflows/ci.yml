@@ -68,3 +68,23 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           python -m compileall src
+
+  modbot:
+    name: Modbot checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: modbot
+
+      - name: Build and test
+        run: npm test
+        working-directory: modbot

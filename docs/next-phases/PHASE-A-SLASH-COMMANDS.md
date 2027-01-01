@@ -25,7 +25,7 @@ Replace message-based command detection with modern Discord slash commands.
 For each bot, add to package.json:
 
 ```powershell
-cd E:\discord-aibot-monorepo\soundproof
+cd F:\discord-aibot-monorepo\soundproof
 npm install discord.js@latest
 npm install dotenv
 npm install ts-node typescript
@@ -315,7 +315,7 @@ GUILD_ID=your-guild-id-for-testing
 ### Step 7: Build & Test Locally
 
 ```powershell
-cd E:\discord-aibot-monorepo\soundproof
+cd F:\discord-aibot-monorepo\soundproof
 
 # Compile TypeScript
 npm run build
@@ -346,7 +346,7 @@ Customize commands per bot:
 ### Step 9: Commit & Deploy
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # Stage all changes
 git add .
@@ -356,14 +356,14 @@ git commit -m "feat: add Discord slash commands to all 5 bots"
 
 # Rebuild Docker images
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     npm run build
     docker build -t "discord-bot-$bot:latest" .
 }
 
 # Redeploy to Fly.io
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     flyctl deploy -a "$bot-bot"
     Write-Host "✓ Deployed $bot" -ForegroundColor Green
 }

@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { getDiagnosticSummary, recordDiagnostic } from "./diagnostics";
 import { getGameState } from "./game-state";
 import { suggestDeception } from "./deception";
+import { apiOptimizer } from "../streaming/api-optimizer";
 
 export type SnipeRiskLevel = "low" | "elevated" | "high";
 
@@ -124,21 +125,24 @@ export async function adviseTiebreak(guildId: string, gameHint?: string): Promis
   const apiKey = process.env.OPENAI_API_KEY;
   if (apiKey) {
     try {
-      const client = new OpenAI({ apiKey });
-      const result = await client.chat.completions.create({
-        model: "gpt-4o-mini",
-        max_tokens: 220,
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are a military tactician advising a livestreamer in a tied/stalemated multiplayer match. Recommend 2-3 decisive tie-breaking plays. Constraints: prefer non-obvious timing so stream snipers cannot pre-read the play; note which suggestion to execute immediately vs after the stream delay covers it. Be terse and concrete.",
-          },
-          {
-            role: "user",
-            content: `Game: ${gameHint ?? state?.game ?? "unknown"}. Phase: ${state?.phase ?? "unknown"}. Latest event: ${state?.event ?? "none"}. Recent evidence: ${recent || "none"}. Stream-snipe risk: ${risk.level}.`,
-          },
-        ],
+      const client = new OpenAI({ apiKey, timeout: 15000, maxRetries: 0 });
+      const result = await apiOptimizer.execute({
+        provider: "openai", scope: guildId, key: "tiebreak", priority: "live",
+        run: signal => client.chat.completions.create({
+          model: "gpt-4o-mini",
+          max_tokens: 220,
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are a military tactician advising a livestreamer in a tied/stalemated multiplayer match. Recommend 2-3 decisive tie-breaking plays. Constraints: prefer non-obvious timing so stream snipers cannot pre-read the play; note which suggestion to execute immediately vs after the stream delay covers it. Be terse and concrete.",
+            },
+            {
+              role: "user",
+              content: `Game: ${gameHint ?? state?.game ?? "unknown"}. Phase: ${state?.phase ?? "unknown"}. Latest event: ${state?.event ?? "none"}. Recent evidence: ${recent || "none"}. Stream-snipe risk: ${risk.level}.`,
+            },
+          ],
+        }, { signal }),
       });
       const text = result.choices[0]?.message.content?.trim() ?? "";
       if (text) {
@@ -149,8 +153,8 @@ export async function adviseTiebreak(guildId: string, gameHint?: string): Promis
           .slice(0, 4);
         return { source: "openai", assessment: `OpenAI analysis for ${gameHint ?? state?.game ?? "the current match"}`, plays };
       }
-    } catch (error) {
-      console.error("OpenAI tiebreak advice failed:", error);
+    } catch {
+      console.error("OpenAI tiebreak advice failed; provider payload omitted.");
     }
   }
 
@@ -161,5 +165,5 @@ export async function adviseTiebreak(guildId: string, gameHint?: string): Promis
     `Force a timing break: hold position through one full enemy push cycle, then commit during their reset (${deception.tactics[0]?.name ?? "decoy"} recommended as the cover action).`,
     "If tied on score, trade objective-for-frag rather than chasing kills — a defensible point converts the tie into a lead.",
   ];
-  return { source: "heuristic", assessment: "OPENAI_API_KEY not configured — heuristic playbook", plays };
+  return { source: "heuristic", assessment: "OpenAI guidance unavailable. Using the local playbook.", plays };
 }

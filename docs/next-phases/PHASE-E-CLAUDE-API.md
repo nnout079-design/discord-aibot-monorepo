@@ -6,7 +6,7 @@ After Phase D is complete, integrate Claude for advanced reasoning.
 ## Quick Start
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # 1. Install Anthropic SDK
 npm install @anthropic-ai/sdk
@@ -31,7 +31,7 @@ flyctl secrets set CLAUDE_API_KEY="sk-..." -a lkeff-listen-bot
 git add .
 git commit -m "feat: integrate Claude API for advanced LLM reasoning"
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     flyctl deploy -a "$bot-bot"
 }
 ```

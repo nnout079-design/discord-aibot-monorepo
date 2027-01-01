@@ -1,0 +1,23 @@
+app = 'discord-whisper-service'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  WHISPER_MODEL = 'base.en'
+  OMP_NUM_THREADS = '2'
+
+[checks.whisper]
+  type = 'http'
+  port = 8201
+  interval = '30s'
+  timeout = '5s'
+  grace_period = '60s'
+  method = 'GET'
+  path = '/health'
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 2
+  memory_mb = 2048

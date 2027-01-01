@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import { apiOptimizer } from "./api-optimizer";
 
 export interface TranscriptionResult {
   text: string;
@@ -48,11 +49,14 @@ export async function transcribeAudio(audio: Buffer, filename = "discord-audio.w
     throw new Error("OPENAI_API_KEY is not configured");
   }
 
-  const client = new OpenAI({ apiKey });
-  const result = await client.audio.transcriptions.create({
-    file: await toFile(audio, filename),
-    model: "whisper-1",
-    response_format: "verbose_json",
+  const client = new OpenAI({ apiKey, timeout: 30000, maxRetries: 0 });
+  const result = await apiOptimizer.execute({
+    provider: "openai", scope: "voice", key: "transcription", priority: "live", timeoutMs: 30000,
+    run: async signal => client.audio.transcriptions.create({
+      file: await toFile(audio, filename),
+      model: "whisper-1",
+      response_format: "verbose_json",
+    }, { signal }),
   });
 
   return {

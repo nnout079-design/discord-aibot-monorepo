@@ -1,0 +1,167 @@
+version: 2
+updates:
+  # Root npm updates are deferred: the root lock references an ignored local REA tarball.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directory: /airhornbot
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /discord-aibot
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /lastfm-client
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /lkeff-listen
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /modbot
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /soundproof
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      npm-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pip
+    directory: /banks/processor
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      pip-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pip
+    directory: /banks/sequencer
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      pip-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/audio-events
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      pip-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/conversation-graph
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      pip-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: pip
+    directory: /services/mental-health
+    schedule:
+      interval: weekly
+      day: wednesday
+      time: "08:00"
+    groups:
+      pip-non-major:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

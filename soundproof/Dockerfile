@@ -9,15 +9,18 @@ COPY lastfm-client/package.json ./lastfm-client/package.json
 COPY lastfm-companion/package.json ./lastfm-companion/package.json
 COPY lkeff-listen/package.json ./lkeff-listen/package.json
 COPY soundproof/package.json ./soundproof/package.json
+COPY discord-companion/package.json ./discord-companion/package.json
+COPY hub/package.json ./hub/package.json
+COPY lounge-bank-scanner/package.json ./lounge-bank-scanner/package.json
 
-RUN npm ci --workspace=soundproof --include-workspace-root --ignore-scripts --no-audit --fund=false
+RUN npm ci --workspace=soundproof --include-workspace-root=false --ignore-scripts --no-audit --fund=false
 
 COPY soundproof/tsconfig.json ./soundproof/tsconfig.json
 COPY soundproof/src ./soundproof/src
 COPY soundproof/migrations ./soundproof/migrations
 
-RUN npm run build --workspace=soundproof \
-    && npm prune --omit=dev --workspace=soundproof --include-workspace-root
+RUN npm test --workspace=soundproof \
+    && npm prune --omit=dev --workspace=soundproof --include-workspace-root=false --ignore-scripts
 
 FROM node:22-bookworm-slim AS runtime
 

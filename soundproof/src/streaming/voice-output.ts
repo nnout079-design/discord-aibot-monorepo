@@ -11,6 +11,7 @@ import {
 import { VoiceBasedChannel } from "discord.js";
 import OpenAI from "openai";
 import { Readable } from "node:stream";
+import { apiOptimizer } from "./api-optimizer";
 
 const MAX_SPOKEN_CHARACTERS = 900;
 
@@ -24,13 +25,19 @@ export async function speakInVoiceChannel(channel: VoiceBasedChannel, text: stri
   if (!input.trim()) throw new Error("There is no situation brief text to speak.");
 
   const client = new OpenAI({ apiKey, timeout: 30_000, maxRetries: 0 });
-  const audio = await client.audio.speech.create({
-    model: "gpt-4o-mini-tts",
-    voice: "alloy",
-    input,
-    response_format: "opus",
+  const audio = await apiOptimizer.execute({
+    provider: "openai", scope: channel.guild.id, key: "voice-output", priority: "live", timeoutMs: 30000,
+    run: async signal => {
+      const response = await client.audio.speech.create({
+        model: "gpt-4o-mini-tts",
+        voice: "alloy",
+        input,
+        response_format: "opus",
+      }, { signal });
+      return Buffer.from(await response.arrayBuffer());
+    },
   });
-  const resource = createAudioResource(Readable.from([Buffer.from(await audio.arrayBuffer())]), {
+  const resource = createAudioResource(Readable.from([audio]), {
     inputType: StreamType.OggOpus,
   });
 

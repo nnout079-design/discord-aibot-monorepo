@@ -409,3 +409,408 @@ process, suspect binary dep):
 - `correlate_static_and_runtime` — tie a crash back to a known binary.
 - `capture_electron_scenario` / `capture_web_scenario` — for any future
   desktop/dashboard UI.
+
+# Agent Notes: Opt-in Event Moderation
+
+- `modbot` registers guild-scoped `/event` commands in comma-separated `GUILD_IDS`
+  (Compose: `MODBOT_GUILD_IDS`), falling back to `GUILD_ID` when empty. Each guild
+  has independent event resources and analysis sessions. The bot invitation needs
+  the `applications.commands` scope.
+- `/event setup confirm:true` requires Manage Server and creates isolated event
+  roles, a voice call, a silent waiting room, notices, and a private moderator
+  channel. It never assigns roles or overwrites existing resources. If setup
+  partially fails, review the created resources before retrying.
+- `/event voice` supports mute/unmute, deafen/undeafen, move, and disconnect.
+  Both actor and bot need the relevant channel permissions and role hierarchy.
+  Discord audit logs identify the requesting moderator in the reason.
+- `/event analysis action:start voice:... notice:... alerts:...` requires Manage
+  Server, `VOICE_ANALYSIS_ENABLED=true`, `WHISPER_URL`, and `WHISPER_API_TOKEN`.
+  In Compose, prefix these with `MODBOT_`. Local-rule moderation needs no OpenAI key.
+  `VOICE_MODERATION_PROVIDER` defaults to `local`; select `openai` and configure
+  `OPENAI_API_KEY` to additionally classify transcripts using `omni-moderation-latest`.
+  Provider selection is frozen per session and disclosed in its consent notice.
+  Changing provider requires a restart/new session and fresh participant consent.
+- Each current human participant must use `/event consent allow:true` before
+  capture. New arrivals pause capture; withdrawal, leaving, stopping, and the
+  one-hour session expiry clear the relevant consent/capture state. Consent is
+  in memory and does not survive restart. Use `/event analysis action:stop` to stop.
+- Audio goes from bounded in-memory WAV buffers to the authenticated self-hosted
+  `services/whisper-api` service. In `local` mode transcripts go only to local language
+  rules (not a general toxicity/threat classifier). In `openai` mode only transcript
+  text additionally goes to `https://api.openai.com/v1/moderations`; no Discord IDs
+  or audio are added to that request. OpenAI retention policies apply. Neither mode
+  invokes Soundproof's conversation graph. Already submitted processing cannot be
+  recalled, but its result is discarded after withdrawal.
+- OpenAI mode validates configuration before joining voice, bounds response size,
+  rejects malformed responses, supports cancellation/timeouts, and never silently
+  falls back to local rules on provider failure. Failed reviews produce generic
+  private availability alerts (at most once per minute per session), not safe verdicts.
+  No provider errors, transcripts, or credentials are included in those alerts/logs.
+- To activate on Fly, securely set `OPENAI_API_KEY` and
+  `VOICE_MODERATION_PROVIDER=openai` together on `discord-modbot`. Merely providing
+  a key does not opt participants into external processing; mode defaults to local.
+- Alerts contain member/channel IDs and categories, never transcripts. They are
+  rate-limited to one per member per minute and require a private moderator-only
+  channel. No AI-triggered punishments are performed. This does not analyze video,
+  identify interruptions, or replace a human moderator.
+- Runtime: Node >=22.12 for `@discordjs/voice` 0.19.2. Modbot and matrix Docker
+  images use Node 22. Voice reception still needs a live Discord smoke test.
+- Verification: `npm --prefix modbot test` builds and runs offline boundary tests;
+  `npm --prefix modbot audit --omit=dev` checks production dependencies.
+- Whisper API: private Fly app `discord-whisper-service`, port 8201, 2 shared CPUs /
+  2 GB RAM, English-only `base.en`, CPU-only torch. It pins the same upstream commit
+  as the clone at `services/whisper` (86098128c0b4f24f0e2aa2994de830614b474227).
+  The upstream clone is a nested Git repository; the API build installs the pinned
+  source directly so deployment does not depend on committing the clone.
+- `WHISPER_API_TOKEN` must match on Whisper and modbot. Set
+  `WHISPER_URL=http://discord-whisper-service.internal:8201` for Fly clients.
+  `run.py` uses a dual-stack socket: Fly health checks connect over IPv4 while
+  `.internal` clients use IPv6. There are no public service ports. The API bounds
+  upload size/time, rejects concurrent inference, and keeps audio in memory.
+- Deploy: `fly deploy --remote-only --config fly.toml --yes` from
+  `services/whisper-api`, then from `modbot`. The Whisper image build runs
+  `python -m unittest discover -s tests` and downloads the model before rollout.
+  Local Python verification requires installing `services/whisper-api/requirements.txt`;
+  API tests mock inference and do not require loading torch or the Whisper model.
+
+# Agent Notes: Local Discord Companion Diagnostics
+
+- `discord-companion` is a local Windows CLI workspace, not a Fly service or injected
+  Discord plugin. Requires Node ^22.19, ^24.11, or >=26 for REA compatibility.
+- Verify: `npm test --workspace discord-companion` (14 offline regression tests).
+- Diagnose: `npm run diagnose --workspace discord-companion -- --client all`.
+- REA binary inspection: `npm run inspect --workspace discord-companion -- --client stable --artifact binary`.
+  Use `--artifact asar --source-path splashScreenPreload.js` for a focused static
+  package analysis. Broad ASAR analysis is bounded to 15 seconds and hit that limit
+  on this installation; exact-member requests get 30 seconds. Failures stay explicit.
+  Reports retain artifact digests and Evidence IDs, not full Evidence, recovered
+  source, raw startup logs, or profile data. Rerun REA directly for full source output.
+- Exit-code explanation: `npm start --workspace discord-companion -- explain --exit-code=-2147483645`.
+  Exit 1 from diagnose/inspect indicates findings or unavailable evidence, not a CLI crash.
+- Scope is standard LOCALAPPDATA installations of stable, Canary, and PTB. Version
+  directories are sorted numerically; reports disclose that newest-directory selection
+  does not prove launcher/running-process version. Only SquirrelSetup.log and the
+  selected installation's debug.log are read, bounded to their final 128 KiB. Profile,
+  session, cookie, token, and message stores are not inspected.
+- Read-only REA CLI bridge pins rea-agents 6.5.0, calls fixed static commands without
+  a shell, bounds analysis time/output, and does not patch fuses or attach debuggers.
+  Windows PTY process capture is unsupported by the currently connected REA provider.
+- December 2026 verification: stable Discord 1.0.9270 is missing icudtl.dat and
+  packages/RELEASES. Normal updater launch reproduced exit -1 / missing RELEASES;
+  direct launch reproduced 0x80000003 with 'Invalid file descriptor to ICU data
+  received'. Canary has a visible running window and its inspected installation
+  has no missing-file findings. Do not copy Canary runtime files into stable or
+  clear authentication data; repair stable with its official matching installer.
+- RELEASE BLOCKER: adding rea-agents 6.5.0 introduces npm advisories (9 reported,
+  including critical cross-spawn Windows command injection). REA 7.0.0 metadata
+  still pins affected cross-spawn 7.0.6. No install-script approvals, audit-force
+  downgrades, or security-policy overrides were applied. Resolve upstream dependency
+  security before production deployment; local functional verification is not a
+  clean security audit.
+- Verified REA binary Evidence ID:
+  `ev_1e11abdaedd96dc6bcb0bc3a8e8b48d95bb3a95082990b336715eeff7eacf8c2`.
+  Verified focused ASAR Evidence ID (`splashScreenPreload.js` only):
+  `ev_7ebac7d9ff276f85a7f7dc6e1a0499ce3f5afef95607dd9c6b6f88356bb84028`.
+  IDs identify deterministic observations; the companion does not persist full
+  CLI Evidence graphs across runs.
+- Follow-up Stable 1.0.9271 repair: its ICU data and packages/RELEASES are present.
+  The ENOENT mkdir error for APPDATA/discord/1.0.9271 came from a stale roaming
+  junction pointing at E:/DeveloperData/Discord/Roaming/discord while only C: and
+  F: were mounted. The existing matching profile directory was on F:. Preserved
+  the original junction as discord.offline-E-link-20261208-042548 and recreated
+  APPDATA/discord as a junction to F:/DeveloperData/Discord/Roaming/discord. No
+  profile contents were read, moved, or deleted. Version-directory creation then
+  succeeded; normal Update.exe --processStart Discord.exe exited 0, with one
+  responding Stable window and no detected Error window. Check redirected path
+  targets and mounted drive letters before recommending a profile reset.
+- The responding-window check above was insufficient: Stable subsequently showed
+  InconsistentInstallerState (trying to install the host version currently running).
+  Native updater logs showed host 1.0.9271 absent from its fresh installer records.
+  Neither legacy Update.exe nor the root Discord.exe launcher alone repaired this.
+  Close only Stable processes, verify Discord Inc. Authenticode on the installed
+  updater_bootstrap.exe, and use the official native bootstrap with the existing
+  root and user-data paths: `updater_bootstrap.exe --no-gui --user-data-path
+  <APPDATA>/discord <LOCALAPPDATA>/Discord stable`. No installer database deletion,
+  profile reset, fuse patch, or manual database editing was needed.
+- Windows GUI-subsystem programs can outlive a PowerShell `&` invocation, leaving
+  LASTEXITCODE unset; that is not a confirmed native failure. Track the actual
+  bootstrap process with Start-Process -PassThru / WaitForExit instead of launching
+  duplicates. After bootstrap finished, start the root Discord.exe launcher.
+- Post-bootstrap verification at 04:36 on December 8: fresh native updater logs
+  reported 'Already up to date. Nothing to do.' and 'Update to latest complete.'
+  Stable PID 35448 had a responding Chrome_WidgetWin_1 window, not a #32770 native
+  error dialog. Renderer Document was not exposed through UI Automation, so these
+  checks do not establish that the login/home page rendered; request visual user
+  confirmation. Window title equality with 'Error' alone misses dialogs titled
+  'discord' and must not be treated as proof of successful startup.
+- The user subsequently confirmed that Stable displays its normal login/home
+  screen after the native bootstrap repair. Full startup is now user-verified.
+- REA dependency remediation follow-up: upgraded discord-companion to registry
+  rea-agents 7.0.0 and raised its Node engines to match upstream. Audit dropped
+  from nine findings to four (two critical, two moderate), NOT zero. A user-approved
+  root override scoped to rea-agents@7.0.0 requests cross-spawn 7.1.2, but the
+  published package bundles cross-spawn 7.0.6 and npm retains it. The new resolved-
+  dependency regression correctly fails until a genuinely patched artifact is used.
+  Remaining findings are cross-spawn/REA and Frida/minimatch. Do not suppress them.
+- The user explicitly approved building a patched source artifact after the scoped
+  override failed. Cloned services/rea-source at tag rea-agents-7.0.0, commit
+  fc6867c5145d81031fe7637a56b75e4b720f20c9. Its local package.json now marks the
+  build private and records upstream commit/patch provenance in discordCompanionBuild;
+  pins cross-spawn 7.1.2; resolves all nested cross-spawn via $cross-spawn and
+  Frida's minimatch via 11.0.10. All original overrides and allowScripts are retained.
+  Frida uses the named Minimatch API; compatibility still needs verification.
+- Source packageManager is npm 11.21.3; installed system npm is 11.20.0. Source
+  dependency installation uses `npm exec --yes --package=npm@11.21.3 -- npm install
+  --ignore-scripts`, leaving global tooling and script approval controls unchanged.
+  Source prepare.mjs invokes Husky, so do not accidentally run it and mutate git
+  config. Source prepack.mjs runs build:cached and generated-skill checks; preserve
+  those checks. No build artifact is integrated yet and no deployment is approved
+  while the audit remains nonzero. Build/package integration must be reproducible;
+  never commit binaries, dist, node_modules, or the nested repository as a gitlink.
+- The source build requires EXACT Node 24.22.1 (.nvmrc), not installed Node 26.13.1.
+  discord-companion/build-rea.mjs downloads the official Windows x64 node.exe into
+  ignored .cache and verifies SHA256 d702daa815eabbff763c7d3808e235cf031cf2ca70211b56847bc72f51e240e5,
+  obtained from https://nodejs.org/dist/v24.22.1/SHASUMS256.txt. Global Node/npm remain
+  unchanged. Builder pins Git SHA, adds private provenance, preserves all original
+  allowScripts entries, installs with --ignore-scripts, explicitly runs upstream
+  prepack checks, and packs with automatic lifecycles skipped to avoid Husky git
+  config mutation. Generated tarball and source checkout are gitignored; source
+  lock snapshot is discord-companion/rea-source-lock.json. No artifact exists yet.
+- Source npm 11.21.3 runtime audit is zero, but FULL source audit still fails on
+  four build-only minimatch copies: @electron/asar (11.0.9), @google-automations/
+  git-file-utils (11.0.9), @stryker-mutator/core (11.0.9), glob (11.0.5). Patched
+  root minimatch 11.0.10 is installed. Overrides, npm update, fresh lock-only
+  resolution plus npm ci, npm dedupe, non-forced npm audit fix, and a direct dev
+  pin have NOT replaced these nested copies. Do not weaken the full audit gate.
+- Builder supports --refresh-lock (backups stored in ignored .cache/lock-backups;
+  resolution cutoff 2026-12-01) and --resume (validates installed lock through the
+  upstream check-dependency-install script, then still dedupes, audits and runs
+  prepack). Source npm ci took 13 minutes; resume avoids repeating that install.
+- User explicitly approved testing isolated npm 12.2.3 (November 18, mature and
+  supports Node 24.22.1). If it resolves the graph, pin it for this local build;
+  do NOT change global tooling. Test installation is running under isolated Node
+  24 with npm exec --package=npm@12.2.3, ignore-scripts, prefer-dedupe, cutoff Dec 1.
+  That test COMPLETED with the same 1 high finding; do NOT pin npm 12 or change
+  the source packageManager. npm 11.21.3 remains pinned. Direct Arborist loadActual
+  confirms all four bad minimatch nodes have effective incoming spec 11.0.10 but
+  valid=false; they are NOT bundled or symlinked. Root minimatch 11.0.10 is valid
+  for both the direct dev pin and Frida. CLI install/reify has not repaired those
+  invalid nested edges. The earlier statement that the npm 12 test is running is
+  historical; no dependency installation is currently active.
+  Companion STILL uses registry REA 7.0.0 with vulnerable bundled dependencies;
+  critical findings remain there until a patched artifact is actually integrated.
+  New tests assert real resolved cross-spawn/minimatch versions and fork provenance;
+  do not relax them to make the unpatched registry package pass.
+- Latest companion verification: TypeScript build passes; tests 15/17 pass. Failures
+  are the new fork-provenance guard (registry package private field is undefined)
+  and actual Frida minimatch 10.2.5 versus required 11.0.10. No tarball integrated.
+  npm config checks: dry-run=false, package-lock-only=false, omit empty. These are
+  NOT responsible for the unresolved invalid nested edges. Next investigation
+  should use a minimal resolver control / ideal-tree comparison rather than
+  repeating full source npm ci or weakening security tests.
+
+## Latest REA build status: pnpm migration
+
+- User approved isolated pnpm and dependency installation, NOT injection into
+  running Discord. Keep client inspection read-only. Global tooling unchanged.
+- pnpm 12.25.1 uses native launcher installation hooks; these were NOT enabled.
+  The build now uses mature pnpm 11.29.0 (Nov 22) with the isolated Node 24.22.1.
+- NEW source worktree: discord-companion/.cache/rea-pnpm-source, detached at
+  fc6867c5145d81031fe7637a56b75e4b720f20c9. It shares Git objects with services/rea-source.
+  The older npm checkout and stale rea-source-lock.json are historical, unused.
+- build-rea.mjs now bootstraps pnpm in .cache/pnpm-toolchain (one dependency,
+  scripts disabled), not inside the uninstalled source project. It translates
+  existing override policies into native pnpm-workspace.yaml, preserves strict
+  engines, enforces minimumReleaseAge 10080 with NO exceptions, and freezes installs.
+- The COMPLETE source dependency audit is now ZERO with pnpm. Source lock resolved
+  900 packages. No patched tarball has yet been integrated into the companion.
+- verify-pnpm-install.mjs validates native v9 pnpm root/installed lock snapshots,
+  settings/overrides, manifest specifiers, and ACTUAL direct package.json versions.
+  It uses yaml 2.9.1 and pnpm's own @pnpm/dependency-path 1001.1.11 parser for aliases
+  and peer suffixes, with NO child processes. Six pure regressions pass; actual
+  pnpm-control installation verification and full audit also pass.
+- Builder copies that verifier into source scripts/check-pnpm-dependency-install.mjs
+  and adds a pnpm dispatch at the existing verifier entry, preserving npm logic
+  and ALL existing comments. Source native verification passed during prepack.
+- Subsequent blocker was missing Windows native job-control addon. Registry SLSA
+  provenance identifies EXACT source commit fc6867c... for rea-agents@7.0.0 and
+  binds the donor archive's SHA512. Builder now restores ONLY manifest.json and
+  rea-windows-x64.node from the integrity-pinned published 7.0.0 archive, then
+  runs upstream verify:windows-native:artifact. This follows native/windows/README.md.
+  Do NOT disable native controls, use another release, or install compilers.
+- Donor is kept in ignored .cache/upstream-native-7.0.0. SHA512 base64 is
+  aIQx6EVG94lYF0B6CR9LZY0Su+rfhekljIgEdCrAvB/YwIeL9heJYgDDXvKn/2XIbuggNLAs512JmWmAodGMng==.
+  Native SHA256 is a07cefc9e818b7fa356c1b0634d0c7ffdf24e3292e99e0131378f1bf03c49007.
+- GNU tar treated an F: archive argument as a remote host. Fixed producer to run
+  tar against a RELATIVE archive filename in its owned donor cache directory.
+- CURRENT build command: npm run build:rea --workspace discord-companion -- --resume;
+  active tool shell cbbcc1. Check its output before launching another build.
+  On success it packs .cache/rea-agents-7.0.0.tgz and saves rea-pnpm-lock.yaml.
+- Remaining: integrate tarball using root npm workspace install (main repo stays
+  npm), verify actual resolved dependencies and all 23 tests, audit root, run live
+  read-only diagnose and focused REA inspection. Do not claim deployment readiness
+  while old registry dependency/security guards remain. No commit or deployment.
+
+## Latest successful build checkpoint
+
+- Native restoration and upstream artifact verification SUCCEEDED, including PE,
+  ABI, NAPI and SHA256 checks. Then full upstream prepack SUCCEEDED. Root toolchain
+  .bin had to be added to the CHILD PATH so Turbo could find isolated pnpm; no
+  Turbo command/config or global PATH was changed.
+- Patched archive NOW EXISTS at discord-companion/.cache/rea-agents-7.0.0.tgz.
+  Frozen pnpm snapshot saved at discord-companion/rea-pnpm-lock.yaml. Full source
+  audit remains ZERO. Build completed in tool shell 7ca33c, exit 0. Detailed log
+  overflow C:\Users\ddosn\AppData\Local\Temp\devin.exe-overflows\shell-7ca33c-6db681f71b82529d\content.txt.
+- ACTIVE integration command (check it BEFORE retrying): tool shell caed39,
+  npm install --workspace discord-companion --save-exact --ignore-scripts
+  ./discord-companion/.cache/rea-agents-7.0.0.tgz, run from root.
+- After integration, verify package.json got a workspace-relative file: spec and
+  actual loaded package provenance plus cross-spawn 7.1.2 / Frida minimatch 11.0.10.
+  Run all 23 companion tests (includes six new native pnpm-verifier regressions),
+  root npm audit and npm ls, then bounded read-only live diagnose/inspect. No deploy.
+- Source native verifier no longer spawns pnpm: it uses pinned pnpm's PUBLIC
+  @pnpm/dependency-path parser (1001.1.11) plus YAML parser and real package versions.
+  Both pure regressions and actual pnpm control invocation passed. User confirmed
+  dependency installation only; no running-client injection has occurred.
+- Once verified, simplify obsolete npm build-attempt notes/snapshot references;
+  preserve earlier artifacts as ignored backups rather than deleting user files.
+
+# Agent Notes: Advisory Game Operations
+
+- Soundproof registers `/ops report`, `/ops status`, and `/ops plan`. Runtime access
+  requires an approved coworker plus Manage Server permission; DMs are rejected.
+- Reports are isolated by guild/channel/named game-match, limited to 20 per session,
+  expire after ten minutes, and are in-memory only. This is single-process state;
+  do not scale across workers without introducing a shared, isolated state store.
+- `/ops plan` requires an explicit provider and confirm-sharing flag. Submitted
+  player reports, timestamps, and optional mechanics text are sent, not voice,
+  streams, or Discord IDs. Optional `hearing:amplified-in-ear` changes advice only;
+  it performs no DSP, hardware control, or detection-range enhancement. Mechanics
+  text remains unverified data. Prompt constraints withhold numerical spacing and
+  ranges when game scale, positions, visibility, or weapon ranges are missing.
+  These are model instructions, not a deterministic tactical/range validator.
+- OpenAI uses OPENAI_API_KEY; Claude uses CLAUDE_API_KEY or ANTHROPIC_API_KEY.
+  Requests have 15-second timeouts, no retries, and bounded output. Errors are
+  generic and never log provider payloads. No automatic provider fallback occurs.
+- This is recommendation-only: no unit-control adapter, autonomous execution,
+  durable queue, or automatic doctrine learning. No Fly deployment was performed.
+- Verify with `npm test --workspace soundproof`; 61 tests passed after this addition,
+  including seven operations isolation, expiry, permissions, and concurrency tests.
+
+# Agent Notes: Offline Whisper Hearing Simulation
+
+- `services/whisper` is a separate nested Git checkout. Its new standalone
+  `hearing_simulation.py` and `test_hearing_simulation.py` are untracked there,
+  not automatically tracked by the parent repository or installed by the API.
+- Run `python -m unittest -v test_hearing_simulation` from that directory.
+  Seven tests passed in the cached Python 3.11 Docker image with networking off.
+- CLI: `python hearing_simulation.py --distance 20 --profile bilsom-howard`.
+  Defaults to a synthetic tone, reports JSON, and writes audio only with --output.
+  Optional --input accepts at most ten seconds of 16-bit PCM mono/stereo WAV.
+- Distance models an isolated source relative to its reference distance, not
+  already-mixed stream audio. Gain is an arbitrary 4x simulation parameter, not
+  branded device performance; it amplifies noise too. Linked peak limiting is
+  digital only, not calibrated SPL, hearing protection, or an extended-range claim.
+- No Whisper model/transcription changes, capture, new dependencies, consent
+  bypass, deployment, or changes to the pinned upstream API source occurred.
+
+# Agent Notes: Synthetic Map Navigation
+
+- Soundproof registers `/map-sim` with required match/action and optional x/y.
+  Actions: create, status, propose, approve, step, cancel, block, unblock, stall.
+  Approved-coworker and Manage Server checks apply at runtime; DMs are disabled.
+- This is an isolated in-memory sandbox keyed by guild/channel/user/match, not a
+  live game adapter. Maximum 100 sandboxes; idle entries expire lazily after 30m.
+  No AI API calls, capture, steering inputs, server connection, or Fly deployment.
+- `gaming/navigation.ts` implements deterministic four-neighbor BFS, foot-only
+  cells, extra vehicle clearance, separated reachable destinations, and sequential
+  occupancy checks. Coordinates are grid cells, never calibrated real distances.
+  Vehicle turning, continuous physics, full square footprints, and global
+  multi-agent deadlock resolution are NOT modeled. Proposal allocation is greedy.
+- Movement is manually stepped after explicit approval. Orders expire after two
+  minutes when acted on. Blocked/stalled ticks replan and fail after three recovery
+  attempts. There is no autonomous background tick or durable queue.
+- Verify with `npm test --workspace soundproof`. New tests exercise routing,
+  approval, arrival, duplicate ticks, cancellation, timeout, dynamic obstacles,
+  bounded stuck recovery, snapshots, and permission defaults. Existing `/ops`
+  AI advice and Whisper hearing simulations are not connected to this sandbox.
+
+# Agent Notes: Optimizer Verification and Local Storage
+
+- Optimizer execute metrics now include completed/failed upstream work, cumulative
+  latency in milliseconds, and remaining provider cooldowns. Cache hits and shared
+  followers are not counted as additional upstream completions; raw acquire-based
+  streams retain their own stream metrics. Request keys/content are not exposed.
+- Verification: `npm test --workspace soundproof` passed 121 tests with two skipped
+  integration tests (Redis public-stat worker and PostgreSQL durable AI). Builds
+  also passed for airhornbot, discord-aibot, lkeff-listen, and lastfm-client.
+  No live provider request, subscription activation, or deployment was performed.
+- Local storage audit on 2026-12-30: F: is a 100 GiB file-backed virtual disk at
+  `C:\DeveloperVHD\discord-dev.vhdx`, not another physical SSD. Moving files from
+  C: to F: does not reliably reclaim physical disk capacity. Avoid further bulk
+  relocation without checking the backing disk and obtaining explicit approval.
+- SSD/volume health reports Healthy/OK only; this is not a full hardware test.
+  Docker disk-usage inspection failed because Docker Desktop could not start.
+  Do not reset Docker, prune volumes, delete files, or compact/detach the active
+  development VHDX without explicit approval and a suitable backup/shutdown plan.
+
+# Agent Notes: Testcontainers Matrix and Deployment Blockers
+
+- Root development dependency testcontainers is pinned to 12.2.3 (published Dec 14,
+  not the Dec 26 release). Installed with lifecycle scripts disabled and a Dec 23
+  resolution cutoff. No dependency policy/override changes were made.
+- Root commands: `npm run test:matrix:list`, `npm run test:matrix:unit`, and
+  `npm run test:matrix -- redis|ops-ai|all` (choose one target). The matrix runs the
+  existing Soundproof Redis queue and PostgreSQL durable-AI integration suites,
+  not every workspace's tests. It creates disposable Redis/PostgreSQL containers,
+  discovers endpoints, uses fixture providers, avoids repo mounts, and cleans up.
+- `scripts/testcontainers-wsl.ps1` defaults to listing suites across Ubuntu,
+  Ubuntu-22.04, Debian, and kali-linux; `-Suite all` executes sequentially. Each
+  distro needs Linux Node, dependencies, compiled Soundproof tests, and its own
+  authenticated Testcontainers runtime. Never target docker-desktop or copy
+  authentication files between users/distributions.
+- All four Desktop package installation attempts required interactive sudo
+  authentication. No successful installation or Cloud login was verified.
+  Ubuntu variants/Kali also reported systemd user-session startup problems.
+  The local package identifies as Desktop 1.27.0 amd64. Cloud profile selection
+  and credentials must remain user-managed; never store tokens in source.
+- Soundproof's Docker build now includes current workspace manifests, tests before
+  pruning, and excludes root dev dependencies. Its Dockerfile-specific build
+  context allowlist excludes secrets and unrelated data. Build from the repo root.
+  Fly build paths are relative to soundproof/fly.toml; keep Dockerfile and
+  Dockerfile.dockerignore there while passing the monorepo root as build context.
+- The release blockers were resolved on 2027-01-01. Root overrides now pin
+  undici 6.29.1, ws 8.23.4, @isaacs/nonrecursive-glob-match 1.1.11, and
+  REA/Frida minimatch 11.0.25; `npm audit` reports zero vulnerabilities.
+- `npm run test:matrix -- all` passed all 16 disposable-container tests
+  (PostgreSQL durable AI and Redis public-stat worker) against the local
+  Testcontainers runtime. Soundproof passed 125 tests with 2 suite skips in the
+  regular run, and all four sibling TypeScript builds passed.
+- Remote Fly build-only verification succeeded with zero image vulnerabilities.
+  Soundproof deployed to `discord-soundproof-bot` as
+  `deployment-01MB8D5JXH5QDYFDG60NRCQ82A`; machine 48edd635c47148 is started and
+  its `/health` service check passed. The public health endpoint later reported
+  Discord connected and both configured LLM service sets healthy.
+- Keep future Fly builds rooted at the monorepo checkout while resolving
+  `Dockerfile` and `Dockerfile.dockerignore` relative to `soundproof/fly.toml`.
+  Recheck audit and integration gates before every subsequent rollout.
+
+# Agent Notes: Vehicle Signaling
+
+- `/vehicle` provides opt-in infantry-to-driver coordination scoped by guild,
+  channel, and match. Both roles require an approved coworker with Manage Server.
+- Up to eight named vehicles can participate. Each vehicle has one driver, and
+  one ordinary instruction is pending at a time; it expires after two minutes.
+  A separate `emergency-stop` can supersede only an ordinary pending
+  instruction and remains pending until acknowledged, cancelled, or expired.
+  A user cannot drive multiple vehicles, and cancellation/acknowledgement is
+  disambiguated by the `vehicle` option.
+- `rally` requires bounded game-defined x/y markers, not calibrated coordinates.
+  Signal, acknowledgement, and cancellation notifications mention sender/driver;
+  status is ephemeral. In-memory crews expire after ten idle minutes.
+- This is Discord routing only. There is no AI controller, steering input,
+  navigation, voice, gesture/video recognition, game adapter, or live command
+  execution. Verify those separately.
+- Verification: Soundproof passed 125 tests with 2 integration suites skipped;
+  the separate disposable-container matrix passed all 16 integration tests.
+  The feature was included in the verified 2027-01-01 Fly deployment.

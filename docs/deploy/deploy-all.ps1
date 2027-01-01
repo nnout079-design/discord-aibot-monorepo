@@ -39,7 +39,7 @@ param(
     
     [string]$RegistryUrl = "localhost:5000",  # Local Docker registry
     [string]$FlyOrg = "personal",              # Your Fly.io org
-    [string]$BaseDir = "E:\discord-aibot-monorepo"
+    [string]$BaseDir = "F:\discord-aibot-monorepo"
 )
 
 $ErrorActionPreference = "Stop"
@@ -55,7 +55,7 @@ function Write-Info { Write-Host "  → $args" -ForegroundColor Cyan }
 
 # ===== LOGGING =====
 
-$LogDir = "E:\Logs\deployment"
+$LogDir = "F:\Logs\deployment"
 if (-not (Test-Path $LogDir)) { New-Item -ItemType Directory $LogDir -Force | Out-Null }
 $LogFile = "$LogDir\deploy-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
 
@@ -451,7 +451,7 @@ networks:
 function Create-DockerComposeFile {
     Write-Info "Creating docker-compose.yml..."
     
-    $composeFile = "E:\docker\docker-compose-all.yml"
+    $composeFile = "F:\docker\docker-compose-all.yml"
     $composeDir = Split-Path $composeFile
     
     if (-not (Test-Path $composeDir)) {
@@ -539,7 +539,7 @@ function Test-LocalDeployment {
     Create-DockerComposeFile
     
     Write-Info "Starting Docker containers..."
-    Push-Location E:\docker
+    Push-Location F:\docker
     
     try {
         docker-compose -f docker-compose-all.yml up -d
@@ -615,7 +615,7 @@ function Get-DeploymentLogs {
     Write-Section "DEPLOYMENT LOGS"
     
     Write-Info "Docker Compose Logs (last 50 lines):"
-    Push-Location E:\docker
+    Push-Location F:\docker
     docker-compose -f docker-compose-all.yml logs --tail 50
     Pop-Location
     
@@ -632,7 +632,7 @@ function Stop-AllContainers {
     Write-Section "STOPPING ALL CONTAINERS"
     
     Write-Info "Stopping Docker Compose services..."
-    Push-Location E:\docker
+    Push-Location F:\docker
     
     try {
         docker-compose -f docker-compose-all.yml down

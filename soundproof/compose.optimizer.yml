@@ -1,0 +1,95 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, noeviction]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 2s
+      retries: 8
+
+  soundproof:
+    image: soundproof-optimizer:local
+    build:
+      context: ..
+      dockerfile: soundproof/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      DISCORD_TOKEN: ${SOUNDPROOF_OPTIMIZER_DISCORD_TOKEN:-}
+      COWORKER_DISCORD_USER_IDS: ${COWORKER_DISCORD_USER_IDS:-}
+      COWORKER_DISCORD_USERNAMES: ${COWORKER_DISCORD_USERNAMES:-}
+      REDIS_URL: redis://redis:6379
+      API_OPTIMIZER_WORKER_ENABLED: "true"
+      API_OPTIMIZER_NAMESPACE: ${API_OPTIMIZER_NAMESPACE:-local}
+    ports:
+      - "127.0.0.1:${SOUNDPROOF_OPTIMIZER_PORT:-3030}:3000"
+
+  public-stats-worker:
+    image: soundproof-optimizer:local
+    build:
+      context: ..
+      dockerfile: soundproof/Dockerfile
+    command: [node, dist/streaming/public-stats-worker.js]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: redis://redis:6379
+      API_OPTIMIZER_NAMESPACE: ${API_OPTIMIZER_NAMESPACE:-local}
+      STEAM_WEB_API_KEY: ${STEAM_WEB_API_KEY:-}
+      WARGAMING_APPLICATION_ID: ${WARGAMING_APPLICATION_ID:-}
+      WOT_APPLICATION_ID: ${WOT_APPLICATION_ID:-}
+      WOWS_APPLICATION_ID: ${WOWS_APPLICATION_ID:-}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+    healthcheck:
+      disable: true
+
+  ops-ai-postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile.ops-postgres
+    profiles: [ops-ai]
+    environment:
+      POSTGRES_USER: soundproof
+      POSTGRES_PASSWORD: ${SOUNDPROOF_OPS_AI_DB_PASSWORD:-local-ops-fixture}
+      POSTGRES_DB: soundproof_ops
+    volumes:
+      - ops-ai-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U soundproof -d soundproof_ops]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+      start_period: 15s
+
+  ops-ai-worker:
+    image: soundproof-optimizer:local
+    build:
+      context: ..
+      dockerfile: soundproof/Dockerfile
+    profiles: [ops-ai]
+    command: [node, dist/streaming/ops-ai-worker-main.js]
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+      ops-ai-postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://soundproof:${SOUNDPROOF_OPS_AI_DB_PASSWORD:-local-ops-fixture}@ops-ai-postgres:5432/soundproof_ops
+      REDIS_URL: redis://redis:6379
+      OPS_AI_NAMESPACE: ${SOUNDPROOF_OPS_AI_NAMESPACE:-local}
+      OPS_AI_ENCRYPTION_KEY: ${SOUNDPROOF_OPS_AI_ENCRYPTION_KEY:-}
+      OPS_AI_FIXTURE_URL: ${SOUNDPROOF_OPS_AI_FIXTURE_URL:-}
+      OPENAI_API_KEY: ${SOUNDPROOF_OPS_AI_OPENAI_KEY:-}
+      CLAUDE_API_KEY: ${SOUNDPROOF_OPS_AI_CLAUDE_KEY:-}
+    healthcheck:
+      disable: true
+
+volumes:
+  ops-ai-db:

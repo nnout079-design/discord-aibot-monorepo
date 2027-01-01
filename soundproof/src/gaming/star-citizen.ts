@@ -1,4 +1,5 @@
 import { GamePhase, GameTelemetry } from "./game-state";
+import { apiOptimizer } from "../streaming/api-optimizer";
 
 export interface StarCitizenStatus {
   game: "star citizen";
@@ -22,12 +23,16 @@ export async function fetchStarCitizenStatus(): Promise<StarCitizenStatus> {
     throw new Error("STAR_CITIZEN_API_KEY and STAR_CITIZEN_API_URL must be configured");
   }
 
-  const response = await fetch(apiUrl, {
-    headers: { accept: "application/json", authorization: `Bearer ${apiKey}`, "x-api-key": apiKey },
+  const raw = await apiOptimizer.execute({
+    provider: "star-citizen", scope: "telemetry", key: "status", priority: "live",
+    run: async signal => {
+      const response = await fetch(apiUrl, {
+        headers: { accept: "application/json", authorization: `Bearer ${apiKey}`, "x-api-key": apiKey }, signal,
+      });
+      if (!response.ok) throw Object.assign(new Error("Star Citizen telemetry unavailable."), { status: response.status, headers: response.headers });
+      return await response.json() as Record<string, unknown>;
+    },
   });
-  if (!response.ok) throw new Error(`Star Citizen API returned ${response.status}`);
-
-  const raw = (await response.json()) as Record<string, unknown>;
   return {
     game: "star citizen",
     phase: asPhase(raw.phase ?? raw.state),

@@ -7,6 +7,7 @@
     "dev": "ts-node src/index.ts",
     "build": "tsc",
     "test": "npm run build && node --test dist/**/*.test.js",
+    "test:ops-ai": "npm run build && node --test dist/streaming/ops-ai-postgres.test.js",
     "start": "node dist/index.js"
   },
   "dependencies": {

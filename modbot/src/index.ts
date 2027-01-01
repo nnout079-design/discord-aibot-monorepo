@@ -30,6 +30,8 @@ import {
   Message,
 } from 'discord.js';
 import { scan, OffenceTier } from './scanner';
+import { registerEvents } from './events';
+import { stopAnalysis, voiceMembershipChanged } from './voice-analysis';
 
 dotenv.config();
 
@@ -62,6 +64,7 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent,
   ],
   partials: [Partials.Channel],
@@ -200,6 +203,16 @@ client.on('messageCreate', async (message: Message) => {
   }
 });
 
+registerEvents(client);
+client.on(Events.VoiceStateUpdate, (before, after) => {
+  voiceMembershipChanged(after.guild.id, after.id, before.channelId, after.channelId);
+});
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    for (const guild of client.guilds.cache.values()) stopAnalysis(guild.id);
+    client.destroy();
+  });
+}
 client.once(Events.ClientReady, () => console.log(`modbot online as ${client.user?.tag}`));
 
 if (!process.env.DISCORD_TOKEN) {

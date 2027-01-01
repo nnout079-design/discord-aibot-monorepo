@@ -4,6 +4,11 @@ import * as askCommand from './commands/reasoning/ask';
 import * as bertcaseCommand from './commands/bertcase';
 import * as streamCommand from './commands/streaming/stream';
 import * as gameCommand from './commands/gaming/game';
+import * as opsCommand from './commands/gaming/ops';
+import * as apiCommand from './commands/gaming/api';
+import * as repoCommand from './commands/repo';
+import * as mapSimCommand from './commands/gaming/map-sim';
+import * as vehicleCommand from './commands/gaming/vehicle';
 import * as progressCommand from './commands/progress';
 import * as wellnessCommand from './commands/wellness';
 import { recordActivity } from './progress/tracker';
@@ -26,7 +31,7 @@ client.on(Events.Error, error => {
 	console.error('Discord client error; companion HTTP endpoints remain available:', error);
 });
 
-const commands = [askCommand.data, bertcaseCommand.data, streamCommand.data, gameCommand.data, progressCommand.data, wellnessCommand.data];
+const commands = [askCommand.data, bertcaseCommand.data, streamCommand.data, gameCommand.data, opsCommand.data, apiCommand.data, repoCommand.data, mapSimCommand.data, vehicleCommand.data, progressCommand.data, wellnessCommand.data];
 attachGameReactionClient(client);
 attachVehicleCallbackClient(client);
 startCompanionServer();
@@ -56,6 +61,11 @@ client.on('interactionCreate', async interaction => {
 	if (interaction.commandName === bertcaseCommand.data.name) await bertcaseCommand.execute(interaction);
 	if (interaction.commandName === streamCommand.data.name) await streamCommand.execute(interaction);
 	if (interaction.commandName === gameCommand.data.name) await gameCommand.execute(interaction);
+	if (interaction.commandName === opsCommand.data.name) await opsCommand.execute(interaction);
+	if (interaction.commandName === apiCommand.data.name) await apiCommand.execute(interaction);
+	if (interaction.commandName === repoCommand.data.name) await repoCommand.execute(interaction);
+	if (interaction.commandName === mapSimCommand.data.name) await mapSimCommand.execute(interaction);
+	if (interaction.commandName === vehicleCommand.data.name) await vehicleCommand.execute(interaction);
 	if (interaction.commandName === progressCommand.data.name) await progressCommand.execute(interaction);
 	if (interaction.commandName === wellnessCommand.data.name) await wellnessCommand.execute(interaction);
 	const subcommand = interaction.options.getSubcommand(false) ?? '';

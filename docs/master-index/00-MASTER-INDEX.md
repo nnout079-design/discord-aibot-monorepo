@@ -69,7 +69,7 @@ LLM + verified reasoning engines for Discord bots
 - `discord-hub-reasoning-impl.ts` — TypeScript implementation (~600 lines)
 - `math_engine.py` — Python math backend (~200 lines)
 
-**Location:** `/outputs/` → Copy to `E:\discord-hub\`
+**Location:** `/outputs/` → Copy to `F:\discord-hub\`
 
 ---
 
@@ -102,8 +102,8 @@ LLM + verified reasoning engines for Discord bots
 ### 🤖 If You Want Discord Bot Reasoning
 
 1. Read: `HYBRID-REASONING-SUMMARY.md` (5 min overview)
-2. Copy: `discord-hub-reasoning-impl.ts` → `E:\discord-hub\src\reasoning\`
-3. Copy: `math_engine.py` → `E:\discord-hub\python\`
+2. Copy: `discord-hub-reasoning-impl.ts` → `F:\discord-hub\src\reasoning\`
+3. Copy: `math_engine.py` → `F:\discord-hub\python\`
 4. Follow: `HYBRID-REASONING-SETUP.md` (step-by-step)
 5. Integrate: Add to your Discord bot (10 min)
 
@@ -216,7 +216,7 @@ LLM + verified reasoning engines for Discord bots
 - Dispatcher class
 - Verifier class
 - LLMAdapter class
-- **Production TypeScript code** (copy to E:\discord-hub\)
+- **Production TypeScript code** (copy to F:\discord-hub\)
 
 ### math_engine.py
 - SymPy-based symbolic math
@@ -225,7 +225,7 @@ LLM + verified reasoning engines for Discord bots
 - Factoring, expansion
 - Logarithmic calculations
 - Derivatives
-- **Production Python code** (copy to E:\discord-hub\)
+- **Production Python code** (copy to F:\discord-hub\)
 
 ### HYBRID-REASONING-SUMMARY.md
 - Complete guide
@@ -327,7 +327,7 @@ Total: 30-40 minutes
 - [ ] Reboot window available
 
 ### For Discord Bot Reasoning
-- [ ] E:\discord-hub exists
+- [ ] F:\discord-hub exists
 - [ ] Node.js 18+ installed
 - [ ] Python 3.9+ installed
 - [ ] CLAUDE_API_KEY available

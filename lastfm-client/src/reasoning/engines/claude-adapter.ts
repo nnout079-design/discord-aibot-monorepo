@@ -1,4 +1,9 @@
 ﻿import Anthropic from "@anthropic-ai/sdk";
+export function claudeStyleInstructions(style = process.env.BOT_RESPONSE_STYLE ?? "neutral"): string {
+  const tone = style === "dark-gaming" ? "Use cool-headed confidence, dry Marine-style gallows humour, and fictional gaming absurdity; at most one short aside after useful information." : style === "cool" ? "Be relaxed, concise, competent, and lightly witty without bravado or trying too hard." : "Use concise, neutral language.";
+  return `${tone} Never change facts, numbers, uncertainty, or required output formats for style. No humour in reload/readiness warnings, safety, moderation, mental-health support, errors, or structured JSON. Do not mock real players, protected groups, disabilities, or real tragedies; do not impersonate a named character or pretend to be human. If in doubt, stay factual and omit jokes.`;
+}
+
 export interface ClaudeResponse {
   answer: string;
   reasoning: string;
@@ -15,6 +20,7 @@ export class ClaudeEngine {
       const message = await this.client.messages.create({
         model: this.model,
         max_tokens: 1024,
+        system: claudeStyleInstructions(),
         messages: [{ role: "user", content: prompt }],
       });
       const answer = message.content[0].type === "text" ? message.content[0].text : "";
@@ -30,7 +36,7 @@ export class ClaudeEngine {
       const message = await this.client.messages.create({
         model: this.model,
         max_tokens: 2048,
-        system: systemPrompt,
+        system: `${systemPrompt} ${claudeStyleInstructions()}`,
         messages: [{ role: "user", content: prompt }],
       });
       const content = message.content[0].type === "text" ? message.content[0].text : "";

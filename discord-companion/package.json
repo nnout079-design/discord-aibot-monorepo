@@ -1,0 +1,21 @@
+{
+  "name": "discord-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Discord client startup diagnostics and read-only REA artifact inspection",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:rea": "node build-rea.mjs",
+    "start": "node dist/index.js",
+    "diagnose": "npm run build && node dist/index.js diagnose",
+    "inspect": "npm run build && node dist/index.js inspect",
+    "test": "npm run build && node --test dist/diagnostics.test.js dist/rea.test.js verify-pnpm-install.test.mjs"
+  },
+  "engines": {
+    "node": "^22.23.4 || ^24.22.1 || >=26.12.1"
+  },
+  "dependencies": {
+    "rea-agents": "file:.cache/rea-agents-7.0.0.tgz"
+  }
+}

@@ -103,7 +103,7 @@
 │    ✓ /reason (slash command)                                     │
 │                                                                    │
 │  Start With: HYBRID-REASONING-SUMMARY.md                         │
-│  Implement: discord-hub-reasoning-impl.ts → E:\discord-hub\      │
+│  Implement: discord-hub-reasoning-impl.ts → F:\discord-hub\      │
 │  Files In: outputs/                                              │
 │                                                                    │
 └─────────────────────────────────────────────────────────────────────┘

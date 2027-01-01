@@ -4,7 +4,7 @@
 # cores / 16 GB RAM). Processes are supervised by deploy/matrix/run.mjs.
 
 # ---- stage 1: install + build all TypeScript bots ----
-FROM node:20-bookworm-slim AS bots
+FROM node:22-bookworm-slim AS bots
 WORKDIR /build
 COPY discord-aibot discord-aibot/
 COPY soundproof soundproof/
@@ -20,7 +20,7 @@ RUN set -e; for p in discord-aibot soundproof lkeff-listen airhornbot lastfm-cli
     done
 
 # ---- final: node + python3.11 + one shared LLM venv ----
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-venv python3-pip libgomp1 libsndfile1 \

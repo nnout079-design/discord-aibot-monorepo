@@ -1,5 +1,6 @@
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";
 import { findGuildEvents, findImprovements, getLeaderboard, getProgress, getTier, TIERS } from "../progress/tracker";
+import { tierProgress } from "../progress/statistics";
 
 export const data = new SlashCommandBuilder()
   .setName("progress")
@@ -22,9 +23,9 @@ function guildIdOf(interaction: ChatInputCommandInteraction): string {
 }
 
 function progressBar(xp: number, nextXp: number, prevXp: number): string {
-  const span = Math.max(nextXp - prevXp, 1);
-  const filled = Math.min(Math.round(((xp - prevXp) / span) * 10), 10);
-  return `${"█".repeat(filled)}${"░".repeat(10 - filled)} ${xp}/${nextXp}`;
+  const progress = tierProgress(xp, prevXp, nextXp);
+  const filled = Math.round(progress.percentage / 10);
+  return `${"█".repeat(filled)}${"░".repeat(10 - filled)} ${progress.percentage.toFixed(1)}% · ${xp}/${nextXp} XP · ${progress.remaining} XP remaining`;
 }
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -37,7 +38,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
   if (subcommand === "status") {
     const lines = [
       `**${interaction.user.username} — Pierce & Pierce standing**`,
-      `XP: ${progress.xp}`,
+      `Activity XP: ${progress.xp} (command participation, not measured gameplay skill)`,
       `Card: **${current.name}**`,
       next
         ? `Next reward: **${next.name}** at ${next.xp} XP — ${progressBar(progress.xp, next.xp, current.xp)}`

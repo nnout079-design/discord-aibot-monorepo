@@ -6,7 +6,7 @@ After Phase B is complete, add Prometheus & Grafana monitoring.
 ## Quick Start
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # 1. Install Prometheus client
 npm install prom-client
@@ -24,7 +24,7 @@ npm install prom-client
 git add .
 git commit -m "feat: add Prometheus metrics and monitoring"
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     flyctl deploy -a "$bot-bot"
 }
 

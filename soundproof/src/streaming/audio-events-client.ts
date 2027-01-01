@@ -1,3 +1,5 @@
+import { apiOptimizer } from "./api-optimizer";
+
 export interface AudioDetection {
   label: string;
   score: number;
@@ -31,20 +33,22 @@ export async function classifyAudioEvents(audio: Buffer): Promise<VehicleDetecti
   if (!baseUrl) return null;
 
   const threshold = process.env.VEHICLE_NOISE_THRESHOLD;
-  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/classify`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      audio_base64: audio.toString("base64"),
-      ...(threshold ? { threshold: Number(threshold) } : {}),
-    }),
-    signal: AbortSignal.timeout(30000),
+  const raw = await apiOptimizer.execute({
+    provider: "audio-events", scope: "stream-audio", key: "classify", priority: "live", timeoutMs: 30000,
+    run: async signal => {
+      const response = await fetch(`${baseUrl.replace(/\/$/, "")}/classify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          audio_base64: audio.toString("base64"),
+          ...(threshold ? { threshold: Number(threshold) } : {}),
+        }),
+        signal,
+      });
+      if (!response.ok) throw Object.assign(new Error("Audio event service unavailable."), { status: response.status, headers: response.headers });
+      return await response.json() as VehicleApiResponse;
+    },
   });
-  if (!response.ok) {
-    throw new Error(`audio-events service returned ${response.status}`);
-  }
-
-  const raw = (await response.json()) as VehicleApiResponse;
   return {
     model: raw.model,
     durationSeconds: raw.duration_seconds,

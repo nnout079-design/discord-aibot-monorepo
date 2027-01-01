@@ -6,7 +6,7 @@ After Phase A is complete, add PostgreSQL for persistent data storage.
 ## Quick Start
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # 1. Install PostgreSQL client
 npm install pg
@@ -25,7 +25,7 @@ flyctl secrets set DATABASE_URL="postgres://user:pass@host/db" -a soundproof-bot
 git add .
 git commit -m "feat: add PostgreSQL database persistence"
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     flyctl deploy -a "$bot-bot"
 }
 ```

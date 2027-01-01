@@ -6,7 +6,7 @@ After Phase C is complete, expand reasoning capabilities.
 ## Quick Start
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # 1. Create new engines
 mkdir src\reasoning\engines
@@ -26,7 +26,7 @@ mkdir src\reasoning\engines
 git add .
 git commit -m "feat: add probability, statistics, NLP, and graph reasoning engines"
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     npm run build
     docker build -t "discord-bot-$bot:latest" .
     flyctl deploy -a "$bot-bot"

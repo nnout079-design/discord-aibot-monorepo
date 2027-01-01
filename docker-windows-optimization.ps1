@@ -50,7 +50,7 @@ Write-Host "2. WSL Integration: Enable WSL 2" -ForegroundColor White
 Write-Host "3. Memory: 8GB (or more if available)" -ForegroundColor White
 Write-Host "4. CPUs: 4 (or more if available)" -ForegroundColor White
 Write-Host "5. Disk: At least 50GB" -ForegroundColor White
-Write-Host "6. File sharing: Enable E:\discord-aibot-monorepo" -ForegroundColor White
+Write-Host "6. File sharing: Enable F:\discord-aibot-monorepo" -ForegroundColor White
 
 # 4. Network optimization
 Write-Host "`nNetwork Optimization:" -ForegroundColor Yellow

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { proportion } from "../progress/statistics";
 
 export type DiagnosticStage = "ingest" | "vision" | "audio" | "telemetry" | "rules" | "discord" | "external";
 export type DiagnosticOutcome = "ok" | "degraded" | "failed" | "skipped";
@@ -33,6 +34,7 @@ export interface DiagnosticSummary {
   degraded: number;
   averageLatencyMs: number;
   feedbackCount: number;
+  feedbackAgreement?: { correct: number; reviewed: number; percentage: number; low: number; high: number; interval: "95% Wilson" };
   accuracy?: number;
   likelyCauses: string[];
   recommendations: string[];
@@ -117,7 +119,10 @@ export function getDiagnosticSummary(guildId: string, limit = 25): DiagnosticSum
       ? Math.round(timed.reduce((sum, item) => sum + (item.latencyMs ?? 0), 0) / timed.length)
       : 0,
     feedbackCount: feedback.length,
-    ...(feedback.length ? { accuracy: feedback.filter((item) => item.correct).length / feedback.length } : {}),
+    ...(feedback.length ? {
+      accuracy: feedback.filter((item) => item.correct).length / feedback.length,
+      feedbackAgreement: { correct: feedback.filter(item => item.correct).length, reviewed: feedback.length, ...proportion(feedback.filter(item => item.correct).length, feedback.length)!, interval: "95% Wilson" as const },
+    } : {}),
     likelyCauses,
     recommendations,
     recent,

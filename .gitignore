@@ -24,3 +24,5 @@ separate sandbox box.txt
 
 # Workspaces: keep only the root lockfile.
 */package-lock.json
+/services/rea-source/
+/discord-companion/.cache/

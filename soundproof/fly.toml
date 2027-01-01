@@ -2,7 +2,8 @@ app = 'discord-soundproof-bot'
 primary_region = 'iad'
 
 [build]
-  dockerfile = '../soundproof/Dockerfile'
+  dockerfile = 'Dockerfile'
+  ignorefile = 'Dockerfile.dockerignore'
 
 [env]
   NODE_ENV = 'production'

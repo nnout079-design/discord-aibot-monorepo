@@ -31,7 +31,7 @@ Deploy all 5 bots with hybrid reasoning system:
 
 ```powershell
 # 1. Navigate to your monorepo
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # 2. Review staged changes
 git status
@@ -77,12 +77,12 @@ git --version
 
 ```powershell
 # Copy scripts to your monorepo root
-# E:\discord-aibot-monorepo\
+# F:\discord-aibot-monorepo\
 
-Copy-Item deploy-all.ps1 E:\discord-aibot-monorepo\
-Copy-Item commit-staged.ps1 E:\discord-aibot-monorepo\
-Copy-Item Dockerfile.template E:\discord-aibot-monorepo\Dockerfile
-Copy-Item fly.toml.template E:\discord-aibot-monorepo\fly.toml
+Copy-Item deploy-all.ps1 F:\discord-aibot-monorepo\
+Copy-Item commit-staged.ps1 F:\discord-aibot-monorepo\
+Copy-Item Dockerfile.template F:\discord-aibot-monorepo\Dockerfile
+Copy-Item fly.toml.template F:\discord-aibot-monorepo\fly.toml
 ```
 
 ### 3. Copy Hybrid Reasoning to Each Bot
@@ -91,8 +91,8 @@ Copy-Item fly.toml.template E:\discord-aibot-monorepo\fly.toml
 # From earlier setup, copy to each bot repo:
 
 # soundproof
-Copy-Item discord-hub-reasoning-impl.ts E:\discord-aibot-monorepo\soundproof\src\reasoning\hybrid-system.ts
-Copy-Item math_engine.py E:\discord-aibot-monorepo\soundproof\python\math_engine.py
+Copy-Item discord-hub-reasoning-impl.ts F:\discord-aibot-monorepo\soundproof\src\reasoning\hybrid-system.ts
+Copy-Item math_engine.py F:\discord-aibot-monorepo\soundproof\python\math_engine.py
 
 # repeat for: listen, airhornbot, discord-aibot, lastfm
 ```
@@ -101,11 +101,11 @@ Copy-Item math_engine.py E:\discord-aibot-monorepo\soundproof\python\math_engine
 
 ```powershell
 # In each bot directory:
-# E:\discord-aibot-monorepo\soundproof\Dockerfile
-# E:\discord-aibot-monorepo\lkeff-listen\Dockerfile
-# E:\discord-aibot-monorepo\airhornbot\Dockerfile
-# E:\discord-aibot-monorepo\discord-aibot\Dockerfile
-# E:\discord-aibot-monorepo\lastfm-client\Dockerfile
+# F:\discord-aibot-monorepo\soundproof\Dockerfile
+# F:\discord-aibot-monorepo\lkeff-listen\Dockerfile
+# F:\discord-aibot-monorepo\airhornbot\Dockerfile
+# F:\discord-aibot-monorepo\discord-aibot\Dockerfile
+# F:\discord-aibot-monorepo\lastfm-client\Dockerfile
 
 # Copy template:
 Copy-Item Dockerfile.template Dockerfile
@@ -114,9 +114,9 @@ Copy-Item Dockerfile.template Dockerfile
 ### 5. Create .env Files
 
 ```powershell
-# E:\docker\.env (for docker-compose)
+# F:\docker\.env (for docker-compose)
 
-cat > E:\docker\.env << 'EOF'
+cat > F:\docker\.env << 'EOF'
 # Discord
 DISCORD_TOKEN=your-bot-token-here
 
@@ -155,10 +155,10 @@ flyctl auth login
 flyctl auth whoami
 
 # Create Fly.io apps (run once per bot)
-cd E:\discord-aibot-monorepo\soundproof
+cd F:\discord-aibot-monorepo\soundproof
 flyctl launch --name soundproof-bot --no-deploy
 
-cd E:\discord-aibot-monorepo\lkeff-listen
+cd F:\discord-aibot-monorepo\lkeff-listen
 flyctl launch --name listen-mcp-bot --no-deploy
 
 # ... repeat for others
@@ -169,14 +169,14 @@ flyctl launch --name listen-mcp-bot --no-deploy
 ## 📦 Step 1: Build Docker Images
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # Build all 5 bot images
 .\deploy-all.ps1 -Action "build"
 
 # Or build individually
 foreach ($bot in @("soundproof", "lkeff-listen", "airhornbot", "discord-aibot", "lastfm-client")) {
-    cd "E:\discord-aibot-monorepo\$bot"
+    cd "F:\discord-aibot-monorepo\$bot"
     npm install
     npm run build
     docker build -t localhost:5000/$bot:latest .
@@ -214,7 +214,7 @@ localhost:5000/lastfm-service     latest
 docker ps
 
 # View logs
-docker-compose -f E:\docker\docker-compose-all.yml logs -f
+docker-compose -f F:\docker\docker-compose-all.yml logs -f
 
 # Test connectivity
 docker exec redis-cache redis-cli ping
@@ -246,11 +246,11 @@ docker exec postgres-db psql -U studiouser -d studios -c "SELECT 1"
 
 ```powershell
 # soundproof
-cd E:\discord-aibot-monorepo\soundproof
+cd F:\discord-aibot-monorepo\soundproof
 flyctl deploy
 
 # listen
-cd E:\discord-aibot-monorepo\lkeff-listen
+cd F:\discord-aibot-monorepo\lkeff-listen
 flyctl deploy
 
 # ... repeat for airhornbot, discord-aibot, lastfm
@@ -280,7 +280,7 @@ flyctl secrets set REDIS_URL="..." -a soundproof-bot
 docker ps
 
 # View logs
-docker-compose -f E:\docker\docker-compose-all.yml logs --tail 50
+docker-compose -f F:\docker\docker-compose-all.yml logs --tail 50
 
 # Test bot
 curl http://localhost:3001/health
@@ -310,7 +310,7 @@ flyctl apps list
 ### Audited Commit
 
 ```powershell
-cd E:\discord-aibot-monorepo
+cd F:\discord-aibot-monorepo
 
 # Review all staged changes
 .\commit-staged.ps1 -Message "feat: add hybrid reasoning + Docker deployment" -SkipReview
@@ -376,7 +376,7 @@ Bot: "x = -2, -3 ✅ (verified)"
 ```
 [ ] Docker Desktop running
 [ ] flyctl authenticated
-[ ] All 5 repos cloned to E:\discord-aibot-monorepo\
+[ ] All 5 repos cloned to F:\discord-aibot-monorepo\
 [ ] Deployment scripts copied
 [ ] Dockerfile in each bot repo
 [ ] fly.toml in each bot repo
@@ -530,13 +530,13 @@ flyctl scale show -a soundproof-bot
 
 ```powershell
 # Stop containers
-docker-compose -f E:\docker\docker-compose-all.yml down
+docker-compose -f F:\docker\docker-compose-all.yml down
 
 # Rollback git
 git reset --hard HEAD~1
 
 # Rebuild and restart
-docker-compose -f E:\docker\docker-compose-all.yml up -d
+docker-compose -f F:\docker\docker-compose-all.yml up -d
 ```
 
 ### Fly.io Rollback

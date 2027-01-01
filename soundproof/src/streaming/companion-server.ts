@@ -1,5 +1,6 @@
 import express, { Request, Response } from "express";
 import OpenAI from "openai";
+import { apiOptimizer } from "./api-optimizer";
 import { Client, TextChannel } from "discord.js";
 import { detectGameFromText } from "../gaming/epic";
 import { getDrivingStatus, recordDrivingTelemetry } from "../gaming/driving";
@@ -23,6 +24,11 @@ import { ingestConversationMessage } from "./conversation-graph-client";
 import { getFriendFoeStatus } from "../gaming/friend-foe";
 import { getVoiceTranscriptionStatus } from "./voice-transcriber";
 import { getWorldState, recordAudioObservations, recordVisualObservations } from "../gaming/world-model";
+import { streamAdvisor } from "./operations-advisor";
+import { createOperationsRouter, operationsAdviceEnabled } from "./operations-router";
+import { responseStreams } from "./text-stream";
+import { createViewerEventsRouter } from "./viewer-events";
+import type { OpsAiRuntime } from "./ops-ai-runtime";
 
 export interface VideoFrame {
   guildId: string;
@@ -40,15 +46,18 @@ export interface AudioClip {
 }
 
 let latestFrame: VideoFrame | undefined;
+let inFlightFrameAnalyses = 0;
 let discordClient: Client | undefined;
 
 export function attachGameReactionClient(client: Client): void {
   discordClient = client;
 }
 
-export function startCompanionServer(): void {
+export function startCompanionServer(opsRuntime?: OpsAiRuntime): void {
   const app = express();
+  app.use("/stream/platforms", createViewerEventsRouter());
   app.use(express.json({ limit: "8mb" }));
+  app.use("/stream/operations", createOperationsRouter(streamAdvisor, opsRuntime));
 
   startLlmAwareness({
     onTransition: (transition) => {
@@ -78,6 +87,8 @@ export function startCompanionServer(): void {
     response.json({
       ok: true,
       latestFrameAt: latestFrame?.capturedAt ?? null,
+      streamAdvice: { enabled: operationsAdviceEnabled(), ...streamAdvisor.metrics() },
+      responseStreams: responseStreams.metrics(),
       discord: {
         configured: Boolean(process.env.DISCORD_BOT_TOKEN ?? process.env.DISCORD_TOKEN),
         connected: discordClient?.isReady() ?? false,
@@ -99,6 +110,7 @@ export function startCompanionServer(): void {
   app.get("/metrics", (_request: Request, response: Response) => {
     const sets = getLlmStatus();
     const mem = process.memoryUsage();
+    const optimizer = apiOptimizer.metrics();
     const lines = [
       "# HELP process_uptime_seconds Process uptime in seconds",
       "# TYPE process_uptime_seconds gauge",
@@ -118,6 +130,25 @@ export function startCompanionServer(): void {
       "# HELP soundproof_llm_set_latency_ms Last health-check latency per LLM set",
       "# TYPE soundproof_llm_set_latency_ms gauge",
       ...sets.map((s) => `soundproof_llm_set_latency_ms{name="${s.name}"} ${s.latencyMs ?? 0}`),
+      `soundproof_api_dispatched_total ${optimizer.dispatched}`,
+      `soundproof_api_cache_hits_total ${optimizer.cacheHits}`,
+      `soundproof_api_cache_misses_total ${optimizer.cacheMisses}`,
+      `soundproof_api_deduplicated_total ${optimizer.deduplicated}`,
+      `soundproof_api_rate_limited_total ${optimizer.rateLimited}`,
+      `soundproof_api_rejected_total ${optimizer.rejected}`,
+      `soundproof_api_cache_errors_total ${optimizer.cacheErrors}`,
+      `soundproof_api_active ${optimizer.active}`,
+      `soundproof_api_queued ${optimizer.queued}`,
+      ...responseStreams.metrics().flatMap(item => [
+        `soundproof_response_streams_started_total{provider="${item.provider}"} ${item.started}`,
+        `soundproof_response_streams_completed_total{provider="${item.provider}"} ${item.completed}`,
+        `soundproof_response_streams_cancelled_total{provider="${item.provider}"} ${item.cancelled}`,
+        `soundproof_response_streams_failed_total{provider="${item.provider}"} ${item.failed}`,
+        `soundproof_response_stream_first_output_ms_sum{provider="${item.provider}"} ${item.firstOutputMs}`,
+        `soundproof_response_stream_first_output_ms_count{provider="${item.provider}"} ${item.firstOutputSamples}`,
+        `soundproof_response_stream_input_tokens_total{provider="${item.provider}"} ${item.inputTokens}`,
+        `soundproof_response_stream_output_tokens_total{provider="${item.provider}"} ${item.outputTokens}`,
+      ]),
     ];
     response.type("text/plain; version=0.0.4").send(lines.join("\n") + "\n");
   });
@@ -196,41 +227,50 @@ export function startCompanionServer(): void {
     const startedAt = Date.now();
     const requestedGame = (request.body as { game?: string }).game ?? "unknown";
     const contentHash = hashObservation(imageBase64);
-    latestFrame = { guildId, channelId, imageBase64, capturedAt: new Date().toISOString() };
+    const frame: VideoFrame = { guildId, channelId, imageBase64, capturedAt: new Date().toISOString() };
+    latestFrame = frame;
     const apiKey = process.env.OPENAI_API_KEY;
     if (apiKey) {
+      if (inFlightFrameAnalyses >= 2) {
+        response.status(429).json({ error: "frame analysis capacity reached" });
+        return;
+      }
+      inFlightFrameAnalyses++;
       try {
-        const client = new OpenAI({ apiKey });
-        const result = await client.chat.completions.create({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "user",
-              content: [
-                {
-                  type: "text",
-                  text: "Briefly describe only visible gameplay or safety-relevant details in this Discord gaming frame, explicitly naming visible drones, UAVs, aircraft, NPC enemies, AI-controlled hostile units, and baiting/decoy/ambush setups when present. State uncertainty; do not infer hidden game state.",
-                },
-                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
-              ],
-            },
-          ],
-          max_tokens: 160,
+        const client = new OpenAI({ apiKey, timeout: 12000, maxRetries: 0 });
+        const result = await apiOptimizer.execute({
+          provider: "openai", scope: guildId, key: "frame-analysis", priority: "live", timeoutMs: 12000,
+          run: signal => client.chat.completions.create({
+            model: "gpt-4o-mini",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "text",
+                    text: "Briefly describe only visible gameplay or safety-relevant details in this Discord gaming frame, explicitly naming visible drones, UAVs, aircraft, NPC enemies, AI-controlled hostile units, and baiting/decoy/ambush setups when present. State uncertainty; do not infer hidden game state.",
+                  },
+                  { type: "image_url", image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
+                ],
+              },
+            ],
+            max_tokens: 160,
+          }, { signal }),
         });
-        latestFrame.analysis = result.choices[0]?.message.content ?? "";
+        frame.analysis = result.choices[0]?.message.content ?? "";
         recordDiagnostic({
           guildId,
           channelId,
           game: requestedGame,
           source: "frame",
           stage: "vision",
-          outcome: latestFrame.analysis ? "ok" : "degraded",
+          outcome: frame.analysis ? "ok" : "degraded",
           latencyMs: Date.now() - startedAt,
           contentHash,
-          detail: latestFrame.analysis ? "Frame description produced" : "Vision returned no description",
+          detail: frame.analysis ? "Frame description produced" : "Vision returned no description",
         });
       } catch (error) {
-        console.error("OpenAI frame analysis failed:", error);
+        console.error("OpenAI frame analysis failed; provider payload omitted.");
         recordDiagnostic({
           guildId,
           channelId,
@@ -240,8 +280,10 @@ export function startCompanionServer(): void {
           outcome: "failed",
           latencyMs: Date.now() - startedAt,
           contentHash,
-          detail: error instanceof Error ? error.message : "Vision analysis failed",
+          detail: "Vision analysis failed; provider payload omitted.",
         });
+      } finally {
+        inFlightFrameAnalyses--;
       }
     } else {
       recordDiagnostic({
@@ -256,8 +298,25 @@ export function startCompanionServer(): void {
         detail: "OPENAI_API_KEY is not configured",
       });
     }
-    const detectedText = latestFrame.analysis ?? "";
+    const detectedText = frame.analysis ?? "";
     const game = requestedGame === "unknown" ? detectGameFromText(detectedText) : requestedGame;
+    let streamAdvice: "not-requested" | "queued" | "rejected" = "not-requested";
+    const operations = request.body.operations;
+    if (operationsAdviceEnabled() && operations && typeof operations === "object" && operations.optIn === true) {
+      try {
+        const observation = {
+          guildId, channelId, game, id: contentHash, source: "frame", optIn: true,
+          match: operations.match, confidence: operations.confidence,
+          observedAt: operations.observedAt,
+          summary: detectedText.slice(0, 500),
+          flight: operations.flight, base: operations.base, stuck: operations.stuck, equipment: operations.equipment,
+        };
+        const queued = opsRuntime ? await opsRuntime.ingest(observation) : streamAdvisor.enqueue(observation);
+        streamAdvice = queued.accepted ? "queued" : "rejected";
+      } catch {
+        streamAdvice = "rejected";
+      }
+    }
     if (detectedText) {
       recordVisualObservations({
         guildId,
@@ -288,16 +347,17 @@ export function startCompanionServer(): void {
       });
       response.status(202).json({
         accepted: true,
-        capturedAt: latestFrame.capturedAt,
+        capturedAt: frame.capturedAt,
         rule: null,
         evidenceId: evidence.id,
         diagnostic: "telemetry-not-produced",
+        streamAdvice,
       });
       return;
     }
     const reaction = evaluateGameRules(updateGameState(telemetry));
     void ingestConversationMessage({
-      id: `frame:${guildId}:${channelId}:${latestFrame.capturedAt}`,
+      id: `frame:${guildId}:${channelId}:${frame.capturedAt}`,
       guildId,
       channelId,
       authorId: "game-observer",
@@ -378,9 +438,10 @@ export function startCompanionServer(): void {
       : undefined;
     response.status(202).json({
       accepted: true,
-      capturedAt: latestFrame.capturedAt,
+      capturedAt: frame.capturedAt,
       rule: reaction?.ruleId ?? null,
       evidenceId: evidence.id,
+      streamAdvice,
       ...(postmortem ? { postmortem } : {}),
       ...(notification ? { notification: notification.status } : {}),
       ...(threatNotification ? { threatNotification: threatNotification.status } : {}),
